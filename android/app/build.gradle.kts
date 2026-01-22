@@ -6,8 +6,8 @@ plugins {
 }
 
 android {
-    namespace = "com.example.untitled2"
-    compileSdk = flutter.compileSdkVersion
+    namespace = "com.suray.cargocontrol"
+    compileSdk = 34
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -21,11 +21,11 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.untitled2"
+        applicationId = "com.suray.cargocontrol"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        minSdk = 23  // Android 6.0 para SumUp SDK
+        targetSdk = 34
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
