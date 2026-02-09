@@ -126,12 +126,26 @@ class _CierreCajaPageState extends State<CierreCajaPage> {
     );
 
     if (confirmar == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Cierre de caja realizado exitosamente'),
-          backgroundColor: Colors.green,
-        ),
-      );
+      // Limpiar las ventas del día
+      final resultado = await _ventasService.limpiarVentasHoy();
+      
+      if (resultado && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cierre de caja realizado exitosamente. Ventas del día limpiadas.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        // Recargar los datos para mostrar que se limpiaron
+        await _cargarDatosCierre();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Error al realizar el cierre de caja'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 

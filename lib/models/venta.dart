@@ -7,6 +7,7 @@ class Venta {
   final String? descripcion;
   final String destino; // 'aysen' o 'coyhaique'
   final String item; // Número formato 00
+  final String cantidad; // Cantidad formato 00 (descriptivo)
   final String tipoProducto;
   final String destinatario;
   final String remitente;
@@ -22,6 +23,7 @@ class Venta {
     this.descripcion,
     required this.destino,
     required this.item,
+    required this.cantidad,
     required this.tipoProducto,
     required this.destinatario,
     required this.remitente,
@@ -40,6 +42,7 @@ class Venta {
       'descripcion': descripcion,
       'destino': destino,
       'item': item,
+      'cantidad': cantidad,
       'tipoProducto': tipoProducto,
       'destinatario': destinatario,
       'remitente': remitente,
@@ -59,6 +62,7 @@ class Venta {
       descripcion: json['descripcion'] as String?,
       destino: json['destino'] as String? ?? 'coyhaique',
       item: json['item'] as String? ?? '00',
+      cantidad: json['cantidad'] as String? ?? '00',
       tipoProducto: json['tipoProducto'] as String? ?? '',
       destinatario: json['destinatario'] as String? ?? '',
       remitente: json['remitente'] as String? ?? '',

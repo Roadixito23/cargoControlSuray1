@@ -37,11 +37,9 @@ class _AuditoriaPageState extends State<AuditoriaPage> {
     try {
       final ventas = await _ventasService.obtenerVentas();
       
-      // Obtener lista única de usuarios
+      // Obtener lista de todos los usuarios (con y sin ventas)
       final usuarios = await _usuariosService.obtenerUsuarios();
-      final usuariosConVentas = ventas.map((v) => v.usuarioId).toSet();
       final usuariosNombres = usuarios
-          .where((u) => usuariosConVentas.contains(u.id))
           .map((u) => u.nombre)
           .toList();
       
@@ -371,7 +369,7 @@ class _AuditoriaPageState extends State<AuditoriaPage> {
                               const Spacer(),
                               Text(
                                 formatoMoneda
-                                    .format(totalesPorMetodo['efectivo']),
+                                    .format(totalesPorMetodo['efectivo'] ?? 0.0),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold),
                               ),
@@ -387,7 +385,7 @@ class _AuditoriaPageState extends State<AuditoriaPage> {
                               const Spacer(),
                               Text(
                                 formatoMoneda
-                                    .format(totalesPorMetodo['datafono']),
+                                    .format(totalesPorMetodo['tarjeta'] ?? 0.0),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold),
                               ),

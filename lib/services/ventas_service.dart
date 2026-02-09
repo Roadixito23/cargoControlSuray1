@@ -134,6 +134,32 @@ class VentasService {
     }
   }
 
+  // Limpiar solo las ventas del día actual
+  Future<bool> limpiarVentasHoy() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final todasVentas = await obtenerVentas();
+      final hoy = DateTime.now();
+
+      // Filtrar para mantener solo las ventas que NO son de hoy
+      final ventasAMantener = todasVentas.where((venta) {
+        return !(venta.fecha.year == hoy.year &&
+            venta.fecha.month == hoy.month &&
+            venta.fecha.day == hoy.day);
+      }).toList();
+
+      // Guardar las ventas filtradas
+      final ventasJson = ventasAMantener.map((v) => v.toJson()).toList();
+      final ventasString = jsonEncode(ventasJson);
+      await prefs.setString(_ventasKey, ventasString);
+
+      return true;
+    } catch (e) {
+      print('Error al limpiar ventas del día: $e');
+      return false;
+    }
+  }
+
   // Obtener ventas por usuario
   Future<List<Venta>> obtenerVentasPorUsuario(String usuarioId) async {
     final todasVentas = await obtenerVentas();
@@ -204,7 +230,7 @@ class VentasService {
       final ventasString = jsonEncode(ventasJson);
       await prefs.setString(_ventasKey, ventasString);
       
-      return true;
+      return true; 
     } catch (e) {
       print('Error al importar ventas: $e');
       return false;

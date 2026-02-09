@@ -16,6 +16,7 @@ class _VentaPageState extends State<VentaPage> {
   final UsuariosService _usuariosService = UsuariosService();
   final _montoController = TextEditingController();
   final _itemController = TextEditingController();
+  final _cantidadController = TextEditingController();
   final _tipoProductoController = TextEditingController();
   final _destinatarioController = TextEditingController();
   final _remitenteController = TextEditingController();
@@ -37,6 +38,7 @@ class _VentaPageState extends State<VentaPage> {
   void dispose() {
     _montoController.dispose();
     _itemController.dispose();
+    _cantidadController.dispose();
     _tipoProductoController.dispose();
     _destinatarioController.dispose();
     _remitenteController.dispose();
@@ -75,6 +77,7 @@ class _VentaPageState extends State<VentaPage> {
     try {
       final monto = double.parse(_montoController.text.trim());
       final item = _itemController.text.trim();
+      final cantidad = _cantidadController.text.trim();
       final tipoProducto = _tipoProductoController.text.trim();
       final destinatario = _destinatarioController.text.trim();
       final remitente = _remitenteController.text.trim();
@@ -96,6 +99,7 @@ class _VentaPageState extends State<VentaPage> {
         fecha: DateTime.now(),
         destino: _destino,
         item: item,
+        cantidad: cantidad,
         tipoProducto: tipoProducto,
         destinatario: destinatario,
         remitente: remitente,
@@ -109,6 +113,7 @@ class _VentaPageState extends State<VentaPage> {
         // Limpiar campos
         _montoController.clear();
         _itemController.clear();
+        _cantidadController.clear();
         _tipoProductoController.clear();
         _destinatarioController.clear();
         _remitenteController.clear();
@@ -358,27 +363,59 @@ class _VentaPageState extends State<VentaPage> {
                         ),
                         const SizedBox(height: 16),
 
-                        // Campo Item
-                        TextFormField(
-                          controller: _itemController,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'Item *',
-                            hintText: '00',
-                            prefixIcon: const Icon(Icons.numbers),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                        // Campos Item y Cantidad lado a lado
+                        Row(
+                          children: [
+                            // Campo Item
+                            Expanded(
+                              child: TextFormField(
+                                controller: _itemController,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: 'Item *',
+                                  hintText: '00',
+                                  prefixIcon: const Icon(Icons.numbers),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  filled: true,
+                                  fillColor: Colors.grey.shade50,
+                                ),
+                                validator: (value) {
+                                  if (value == null || value.isEmpty) {
+                                    return 'Ingresa el item';
+                                  }
+                                  return null;
+                                },
+                                textInputAction: TextInputAction.next,
+                              ),
                             ),
-                            filled: true,
-                            fillColor: Colors.grey.shade50,
-                          ),
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return 'Por favor ingresa el item';
-                            }
-                            return null;
-                          },
-                          textInputAction: TextInputAction.next,
+                            const SizedBox(width: 16),
+                            // Campo Cantidad
+                            Expanded(
+                              child: TextFormField(
+                                controller: _cantidadController,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: 'Cantidad *',
+                                  hintText: '00',
+                                  prefixIcon: const Icon(Icons.numbers),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  filled: true,
+                                  fillColor: Colors.grey.shade50,
+                                ),
+                                validator: (value) {
+                                  if (value == null || value.isEmpty) {
+                                    return 'Ingresa cantidad';
+                                  }
+                                  return null;
+                                },
+                                textInputAction: TextInputAction.next,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 16),
 
