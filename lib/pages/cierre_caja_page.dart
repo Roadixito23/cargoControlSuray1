@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../models/venta.dart';
 import '../services/ventas_service.dart';
 import '../services/usuarios_service.dart';
+import '../services/pdf_service.dart';
 
 class CierreCajaPage extends StatefulWidget {
   const CierreCajaPage({super.key});
@@ -14,14 +15,18 @@ class CierreCajaPage extends StatefulWidget {
 class _CierreCajaPageState extends State<CierreCajaPage> {
   final VentasService _ventasService = VentasService();
   final UsuariosService _usuariosService = UsuariosService();
+  final PdfService _pdfService = PdfService();
 
   bool _isLoading = true;
   List<Venta> _ventasHoy = [];
+  List<Venta> _ventasAnuladas = [];
   double _totalEfectivo = 0.0;
   double _totalTarjeta = 0.0;
   double _totalGeneral = 0.0;
+  double _totalAnulaciones = 0.0;
   int _cantidadVentasEfectivo = 0;
   int _cantidadVentasTarjeta = 0;
+  int _cantidadAnulaciones = 0;
 
   @override
   void initState() {
@@ -38,27 +43,37 @@ class _CierreCajaPageState extends State<CierreCajaPage> {
       // Verificar si es admin
       final esAdmin = await _usuariosService.esUsuarioAdmin();
       final usuarioActual = await _usuariosService.obtenerUsuarioActual();
-      
+
       // Obtener ventas según el rol
       List<Venta> ventas;
+      List<Venta> ventasAnuladas;
       if (esAdmin) {
         ventas = await _ventasService.obtenerVentasHoy();
+        ventasAnuladas = await _ventasService.obtenerVentasAnuladasHoy();
       } else {
-        ventas = await _ventasService.obtenerVentasHoyPorUsuario(usuarioActual?.id ?? '');
+        ventas = await _ventasService.obtenerVentasHoyPorUsuario(
+          usuarioActual?.id ?? '',
+        );
+        ventasAnuladas = await _ventasService
+            .obtenerVentasAnuladasHoyPorUsuario(usuarioActual?.id ?? '');
       }
 
-      // Calcular totales por método para estas ventas
+      // Filtrar solo ventas activas (no anuladas) para los cálculos
+      final ventasActivas = ventas.where((v) => !v.anulada).toList();
+
+      // Calcular totales por método para estas ventas activas
       double totalEfectivo = 0.0;
       double totalTarjeta = 0.0;
-      
+      double totalAnulaciones = 0.0;
+
       // Filtrar ventas de hoy por método
-      final ventasEfectivo = ventas
+      final ventasEfectivo = ventasActivas
           .where((v) => v.metodoPago == 'efectivo')
           .toList();
-      final ventasTarjeta = ventas
+      final ventasTarjeta = ventasActivas
           .where((v) => v.metodoPago == 'tarjeta')
           .toList();
-      
+
       // Calcular totales
       for (var venta in ventasEfectivo) {
         totalEfectivo += venta.monto;
@@ -66,14 +81,20 @@ class _CierreCajaPageState extends State<CierreCajaPage> {
       for (var venta in ventasTarjeta) {
         totalTarjeta += venta.monto;
       }
+      for (var venta in ventasAnuladas) {
+        totalAnulaciones += venta.monto;
+      }
 
       setState(() {
-        _ventasHoy = ventas;
+        _ventasHoy = ventasActivas;
+        _ventasAnuladas = ventasAnuladas;
         _totalEfectivo = totalEfectivo;
         _totalTarjeta = totalTarjeta;
         _totalGeneral = _totalEfectivo + _totalTarjeta;
+        _totalAnulaciones = totalAnulaciones;
         _cantidadVentasEfectivo = ventasEfectivo.length;
         _cantidadVentasTarjeta = ventasTarjeta.length;
+        _cantidadAnulaciones = ventasAnuladas.length;
         _isLoading = false;
       });
     } catch (e) {
@@ -126,17 +147,61 @@ class _CierreCajaPageState extends State<CierreCajaPage> {
     );
 
     if (confirmar == true && mounted) {
-      // Limpiar las ventas del día
-      final resultado = await _ventasService.limpiarVentasHoy();
-      
-      if (resultado && mounted) {
+      // Obtener el usuario actual antes de generar el PDF
+      final usuarioActual = await _usuariosService.obtenerUsuarioActual();
+      final usuarioNombre = usuarioActual?.nombre ?? 'Administrador';
+
+      // Generar PDF del cierre de caja antes de limpiar
+      try {
+        await _pdfService.generarPdfCierreCaja(
+          fecha: DateTime.now(),
+          totalEfectivo: _totalEfectivo,
+          totalTarjeta: _totalTarjeta,
+          totalGeneral: _totalGeneral,
+          cantidadVentasEfectivo: _cantidadVentasEfectivo,
+          cantidadVentasTarjeta: _cantidadVentasTarjeta,
+          usuarioNombre: usuarioNombre,
+        );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Advertencia: Error al generar PDF - $e'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+      }
+
+      // LIMPIEZA DE VENTAS DESHABILITADA POR SEGURIDAD EN PRODUCCIÓN
+      // Las ventas ya NO se eliminan en el cierre de caja para mantener el historial completo
+      // El PDF ya fue generado con los datos del día
+
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Cierre de caja realizado exitosamente. Ventas del día limpiadas.'),
+            content: Text(
+              'Cierre de caja realizado exitosamente. PDF generado.',
+            ),
             backgroundColor: Colors.green,
           ),
         );
-        // Recargar los datos para mostrar que se limpiaron
+        // Recargar los datos
+        await _cargarDatosCierre();
+      }
+
+      /* CÓDIGO ORIGINAL COMENTADO - Las ventas ya NO se eliminan para mantener historial
+      final resultado = await _ventasService.limpiarVentasHoy();
+
+      if (resultado && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Cierre de caja realizado exitosamente. Ventas del día limpiadas.',
+            ),
+            backgroundColor: Colors.green,
+          ),
+        );
         await _cargarDatosCierre();
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -146,6 +211,7 @@ class _CierreCajaPageState extends State<CierreCajaPage> {
           ),
         );
       }
+      */
     }
   }
 
@@ -237,6 +303,19 @@ class _CierreCajaPageState extends State<CierreCajaPage> {
                         formatoMoneda,
                       ),
                       const Divider(height: 24),
+
+                      // Anulaciones (si hay)
+                      if (_cantidadAnulaciones > 0) ...[
+                        _buildMetodoPagoRow(
+                          'Anulaciones',
+                          Icons.cancel,
+                          Colors.red,
+                          _cantidadAnulaciones,
+                          _totalAnulaciones,
+                          formatoMoneda,
+                        ),
+                        const Divider(height: 24),
+                      ],
 
                       // Total general
                       Row(
@@ -368,7 +447,86 @@ class _CierreCajaPageState extends State<CierreCajaPage> {
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+
+              // Lista de anulaciones (si hay)
+              if (_ventasAnuladas.isNotEmpty)
+                Card(
+                  elevation: 4,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.cancel, color: Colors.red.shade700),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Ventas Anuladas',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 24),
+                        ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: _ventasAnuladas.length,
+                          separatorBuilder: (context, index) => const Divider(),
+                          itemBuilder: (context, index) {
+                            final venta = _ventasAnuladas[index];
+                            return ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: Colors.red.shade100,
+                                child: Icon(
+                                  Icons.cancel,
+                                  color: Colors.red.shade700,
+                                ),
+                              ),
+                              title: Text(
+                                'Boleta N° ${venta.numeroBoleta} - ${formatoMoneda.format(venta.monto)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Motivo: ${venta.motivoAnulacion ?? 'Sin motivo'}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.red,
+                                    ),
+                                  ),
+                                  if (venta.fechaAnulacion != null)
+                                    Text(
+                                      'Anulada: ${formatoFecha.format(venta.fechaAnulacion!)}',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                  if (venta.usuarioAnulacion != null)
+                                    Text(
+                                      'Por: ${venta.usuarioAnulacion}',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              isThreeLine: true,
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_ventasAnuladas.isNotEmpty) const SizedBox(height: 16),
 
               // Botón de confirmar cierre
               SizedBox(

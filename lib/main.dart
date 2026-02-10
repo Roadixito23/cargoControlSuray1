@@ -8,29 +8,29 @@ import 'pages/buscar_envio_page.dart';
 import 'pages/auditoria_page.dart';
 import 'pages/usuarios_page.dart';
 import 'pages/respaldos_page.dart';
+import 'pages/reimprimir_page.dart';
+import 'pages/anular_venta_page.dart';
+import 'pages/historico_cierres_page.dart';
 import 'services/usuarios_service.dart';
 
 void main() {
-  runApp(const CargoControlApp());
+  runApp(const SurayCargoApp());
 }
 
-class CargoControlApp extends StatelessWidget {
-  const CargoControlApp({super.key});
+class SurayCargoApp extends StatelessWidget {
+  const SurayCargoApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Cargo Control Suray',
+      title: 'Suray Cargo',
       debugShowCheckedModeBanner: false,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      supportedLocales: const [
-        Locale('es', 'CL'),
-        Locale('es', ''),
-      ],
+      supportedLocales: const [Locale('es', 'CL'), Locale('es', '')],
       locale: const Locale('es', 'CL'),
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
@@ -157,6 +157,9 @@ class _HomePageState extends State<HomePage> {
       const VentaPage(),
       const CierreCajaPage(),
       const BuscarEnvioPage(),
+      const ReimprimirPage(),
+      const AnularVentaPage(),
+      const HistoricoCierresPage(),
       if (_esAdmin) const AuditoriaPage(),
       if (_esAdmin) const UsuariosPage(),
       if (_esAdmin) const RespaldosPage(),
@@ -166,6 +169,9 @@ class _HomePageState extends State<HomePage> {
       'Registro de Ventas',
       'Cierre de Caja',
       'Buscar Envío',
+      'Reimprimir',
+      'Anular Venta',
+      'Histórico de Cierres',
       if (_esAdmin) 'Auditoría',
       if (_esAdmin) 'Usuarios',
       if (_esAdmin) 'Respaldos',
@@ -189,7 +195,7 @@ class _HomePageState extends State<HomePage> {
                   Icon(Icons.shopping_cart, size: 48, color: Colors.white),
                   const SizedBox(height: 12),
                   const Text(
-                    'Cargo Control Suray',
+                    'Suray Cargo',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 20,
@@ -234,37 +240,67 @@ class _HomePageState extends State<HomePage> {
               selectedTileColor: Colors.blue.shade50,
               onTap: () => _onItemTapped(2),
             ),
+            ListTile(
+              leading: Icon(
+                Icons.print,
+                color: _selectedIndex == 3 ? Colors.blue.shade700 : null,
+              ),
+              title: const Text('Reimprimir'),
+              selected: _selectedIndex == 3,
+              selectedTileColor: Colors.blue.shade50,
+              onTap: () => _onItemTapped(3),
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.cancel,
+                color: _selectedIndex == 4 ? Colors.blue.shade700 : null,
+              ),
+              title: const Text('Anular Venta'),
+              selected: _selectedIndex == 4,
+              selectedTileColor: Colors.blue.shade50,
+              onTap: () => _onItemTapped(4),
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.history,
+                color: _selectedIndex == 5 ? Colors.blue.shade700 : null,
+              ),
+              title: const Text('Histórico de Cierres'),
+              selected: _selectedIndex == 5,
+              selectedTileColor: Colors.blue.shade50,
+              onTap: () => _onItemTapped(5),
+            ),
             if (_esAdmin) ...[
               const Divider(),
               ListTile(
                 leading: Icon(
                   Icons.bar_chart,
-                  color: _selectedIndex == 3 ? Colors.blue.shade700 : null,
+                  color: _selectedIndex == 6 ? Colors.blue.shade700 : null,
                 ),
                 title: const Text('Auditoría'),
-                selected: _selectedIndex == 3,
+                selected: _selectedIndex == 6,
                 selectedTileColor: Colors.blue.shade50,
-                onTap: () => _onItemTapped(3),
+                onTap: () => _onItemTapped(6),
               ),
               ListTile(
                 leading: Icon(
                   Icons.people,
-                  color: _selectedIndex == 4 ? Colors.blue.shade700 : null,
+                  color: _selectedIndex == 7 ? Colors.blue.shade700 : null,
                 ),
                 title: const Text('Usuarios'),
-                selected: _selectedIndex == 4,
+                selected: _selectedIndex == 7,
                 selectedTileColor: Colors.blue.shade50,
-                onTap: () => _onItemTapped(4),
+                onTap: () => _onItemTapped(7),
               ),
               ListTile(
                 leading: Icon(
                   Icons.backup,
-                  color: _selectedIndex == 5 ? Colors.blue.shade700 : null,
+                  color: _selectedIndex == 8 ? Colors.blue.shade700 : null,
                 ),
                 title: const Text('Respaldos'),
-                selected: _selectedIndex == 5,
+                selected: _selectedIndex == 8,
                 selectedTileColor: Colors.blue.shade50,
-                onTap: () => _onItemTapped(5),
+                onTap: () => _onItemTapped(8),
               ),
             ],
             const Divider(),

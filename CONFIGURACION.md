@@ -166,7 +166,7 @@ Una vez que la app esté instalada en tu dispositivo:
 - Batería del terminal suficiente
 
 ### "Permission denied"
-→ Ve a Ajustes > Apps > Cargo Control Suray > Permisos
+→ Ve a Ajustes > Apps > Suray Cargo > Permisos
 → Activa todos los permisos (Bluetooth, Ubicación)
 
 ---

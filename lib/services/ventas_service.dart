@@ -102,8 +102,15 @@ class VentasService {
     return {'efectivo': efectivo, 'tarjeta': tarjeta};
   }
 
-  // Eliminar una venta
+  // FUNCIÓN DESHABILITADA POR SEGURIDAD EN PRODUCCIÓN
+  // La eliminación directa de ventas ha sido deshabilitada para proteger los datos
+  // Usa la función anularVenta() en su lugar para mantener el historial
   Future<bool> eliminarVenta(String ventaId) async {
+    print('ADVERTENCIA: Intento de eliminar venta bloqueado por seguridad');
+    print('Usa anularVenta() en su lugar para mantener el historial');
+    return false; // Siempre retorna false para bloquear la eliminación
+
+    /* CÓDIGO ORIGINAL COMENTADO POR SEGURIDAD
     try {
       final prefs = await SharedPreferences.getInstance();
       final ventas = await obtenerVentas();
@@ -120,10 +127,20 @@ class VentasService {
       print('Error al eliminar venta: $e');
       return false;
     }
+    */
   }
 
-  // Limpiar todas las ventas (usar con precaución)
+  // FUNCIÓN DESHABILITADA POR SEGURIDAD EN PRODUCCIÓN
+  // Esta función es extremadamente peligrosa y ha sido deshabilitada permanentemente
+  // NO USAR EN PRODUCCIÓN - Elimina TODAS las ventas sin posibilidad de recuperación
   Future<bool> limpiarVentas() async {
+    print('ADVERTENCIA CRÍTICA: Intento de limpiar todas las ventas BLOQUEADO');
+    print(
+      'Esta acción eliminaría TODOS los datos de ventas de forma permanente',
+    );
+    return false; // Siempre retorna false para bloquear
+
+    /* CÓDIGO ORIGINAL BLOQUEADO POR SEGURIDAD - NO DESCOMENTAR
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_ventasKey);
@@ -132,6 +149,7 @@ class VentasService {
       print('Error al limpiar ventas: $e');
       return false;
     }
+    */
   }
 
   // Limpiar solo las ventas del día actual
@@ -186,7 +204,8 @@ class VentasService {
 
   // Calcular total por método de pago por usuario
   Future<Map<String, double>> calcularTotalPorMetodoPorUsuario(
-      String usuarioId) async {
+    String usuarioId,
+  ) async {
     final ventas = await obtenerVentasPorUsuario(usuarioId);
     double efectivo = 0.0;
     double tarjeta = 0.0;
@@ -220,20 +239,111 @@ class VentasService {
     try {
       final prefs = await SharedPreferences.getInstance();
       final List<dynamic> ventasJson = jsonDecode(jsonString);
-      
+
       // Validar que sea un array válido parseando cada elemento
       for (var json in ventasJson) {
         Venta.fromJson(json); // Validar estructura
       }
-      
+
       // Guardar las ventas
       final ventasString = jsonEncode(ventasJson);
       await prefs.setString(_ventasKey, ventasString);
-      
-      return true; 
+
+      return true;
     } catch (e) {
       print('Error al importar ventas: $e');
       return false;
     }
+  }
+
+  // Anular una venta
+  Future<bool> anularVenta(
+    String ventaId,
+    String motivo,
+    String usuarioNombre,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ventas = await obtenerVentas();
+
+      // Buscar la venta
+      final indice = ventas.indexWhere((venta) => venta.id == ventaId);
+      if (indice == -1) {
+        print('Venta no encontrada');
+        return false;
+      }
+
+      final ventaOriginal = ventas[indice];
+
+      // Si ya está anulada, no hacer nada
+      if (ventaOriginal.anulada) {
+        print('La venta ya está anulada');
+        return false;
+      }
+
+      // Crear una nueva venta anulada
+      final ventaAnulada = Venta(
+        id: ventaOriginal.id,
+        numeroBoleta: ventaOriginal.numeroBoleta,
+        monto: ventaOriginal.monto,
+        metodoPago: ventaOriginal.metodoPago,
+        fecha: ventaOriginal.fecha,
+        descripcion: ventaOriginal.descripcion,
+        destino: ventaOriginal.destino,
+        item: ventaOriginal.item,
+        cantidad: ventaOriginal.cantidad,
+        tipoProducto: ventaOriginal.tipoProducto,
+        destinatario: ventaOriginal.destinatario,
+        remitente: ventaOriginal.remitente,
+        usuarioId: ventaOriginal.usuarioId,
+        usuarioNombre: ventaOriginal.usuarioNombre,
+        numeroOperacion: ventaOriginal.numeroOperacion,
+        anulada: true,
+        motivoAnulacion: motivo,
+        fechaAnulacion: DateTime.now(),
+        usuarioAnulacion: usuarioNombre,
+      );
+
+      // Reemplazar la venta original con la anulada
+      ventas[indice] = ventaAnulada;
+
+      // Guardar
+      final ventasJson = ventas.map((v) => v.toJson()).toList();
+      final ventasString = jsonEncode(ventasJson);
+      await prefs.setString(_ventasKey, ventasString);
+
+      return true;
+    } catch (e) {
+      print('Error al anular venta: $e');
+      return false;
+    }
+  }
+
+  // Obtener ventas anuladas de hoy
+  Future<List<Venta>> obtenerVentasAnuladasHoy() async {
+    final ventasHoy = await obtenerVentasHoy();
+    return ventasHoy.where((venta) => venta.anulada).toList();
+  }
+
+  // Obtener ventas anuladas de hoy por usuario
+  Future<List<Venta>> obtenerVentasAnuladasHoyPorUsuario(
+    String usuarioId,
+  ) async {
+    final ventasHoy = await obtenerVentasHoyPorUsuario(usuarioId);
+    return ventasHoy.where((venta) => venta.anulada).toList();
+  }
+
+  // Calcular total de ventas excluyendo anuladas
+  Future<double> calcularTotalVentasActivas() async {
+    final ventas = await obtenerVentas();
+    final ventasActivas = ventas.where((v) => !v.anulada).toList();
+    return ventasActivas.fold<double>(0.0, (sum, venta) => sum + venta.monto);
+  }
+
+  // Calcular total de ventas de hoy excluyendo anuladas
+  Future<double> calcularTotalVentasActivasHoy() async {
+    final ventas = await obtenerVentasHoy();
+    final ventasActivas = ventas.where((v) => !v.anulada).toList();
+    return ventasActivas.fold<double>(0.0, (sum, venta) => sum + venta.monto);
   }
 }

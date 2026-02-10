@@ -13,6 +13,11 @@ class Venta {
   final String remitente;
   final String usuarioId; // ID del usuario que realizó la venta
   final String usuarioNombre; // Nombre del usuario para mostrar
+  final String? numeroOperacion; // Número de operación para tarjetas
+  final bool anulada; // Indica si la venta está anulada
+  final String? motivoAnulacion; // Motivo de la anulación
+  final DateTime? fechaAnulacion; // Fecha de anulación
+  final String? usuarioAnulacion; // Usuario que anuló la venta
 
   Venta({
     required this.id,
@@ -29,6 +34,11 @@ class Venta {
     required this.remitente,
     required this.usuarioId,
     required this.usuarioNombre,
+    this.numeroOperacion,
+    this.anulada = false,
+    this.motivoAnulacion,
+    this.fechaAnulacion,
+    this.usuarioAnulacion,
   });
 
   // Convertir a JSON para almacenamiento
@@ -48,6 +58,11 @@ class Venta {
       'remitente': remitente,
       'usuarioId': usuarioId,
       'usuarioNombre': usuarioNombre,
+      'numeroOperacion': numeroOperacion,
+      'anulada': anulada,
+      'motivoAnulacion': motivoAnulacion,
+      'fechaAnulacion': fechaAnulacion?.toIso8601String(),
+      'usuarioAnulacion': usuarioAnulacion,
     };
   }
 
@@ -68,6 +83,13 @@ class Venta {
       remitente: json['remitente'] as String? ?? '',
       usuarioId: json['usuarioId'] as String? ?? 'admin',
       usuarioNombre: json['usuarioNombre'] as String? ?? 'Administrador',
+      numeroOperacion: json['numeroOperacion'] as String?,
+      anulada: json['anulada'] as bool? ?? false,
+      motivoAnulacion: json['motivoAnulacion'] as String?,
+      fechaAnulacion: json['fechaAnulacion'] != null
+          ? DateTime.parse(json['fechaAnulacion'] as String)
+          : null,
+      usuarioAnulacion: json['usuarioAnulacion'] as String?,
     );
   }
 

@@ -18,8 +18,10 @@ class _BuscarEnvioPageState extends State<BuscarEnvioPage> {
 
   List<Venta> _todasVentas = [];
   List<Venta> _ventasFiltradas = [];
+  List<Venta> _ventasHoy = [];
   bool _isLoading = true;
   bool _mostrarResultados = false;
+  bool _esAdmin = false;
 
   @override
   void initState() {
@@ -42,17 +44,32 @@ class _BuscarEnvioPageState extends State<BuscarEnvioPage> {
       // Verificar si es admin
       final esAdmin = await _usuariosService.esUsuarioAdmin();
       final usuarioActual = await _usuariosService.obtenerUsuarioActual();
-      
+
       // Obtener ventas según el rol
       List<Venta> ventas;
+      List<Venta> ventasHoy;
       if (esAdmin) {
         ventas = await _ventasService.obtenerVentas();
+        ventasHoy = await _ventasService.obtenerVentasHoy();
       } else {
-        ventas = await _ventasService.obtenerVentasPorUsuario(usuarioActual?.id ?? '');
+        ventas = await _ventasService.obtenerVentasPorUsuario(
+          usuarioActual?.id ?? '',
+        );
+        ventasHoy = await _ventasService.obtenerVentasHoyPorUsuario(
+          usuarioActual?.id ?? '',
+        );
       }
+
+      // Filtrar solo ventas no anuladas para mostrar
+      ventasHoy = ventasHoy.where((v) => !v.anulada).toList();
+
+      // Ordenar por fecha descendente (más reciente primero)
+      ventasHoy.sort((a, b) => b.fecha.compareTo(a.fecha));
 
       setState(() {
         _todasVentas = ventas;
+        _ventasHoy = ventasHoy;
+        _esAdmin = esAdmin;
         _isLoading = false;
       });
     } catch (e) {
@@ -186,18 +203,9 @@ class _BuscarEnvioPageState extends State<BuscarEnvioPage> {
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Cerrar'),
           ),
-          ElevatedButton.icon(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _confirmarEliminarVenta(venta);
-            },
-            icon: const Icon(Icons.delete),
-            label: const Text('Eliminar'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
-          ),
+          // ELIMINACIÓN DESHABILITADA POR SEGURIDAD EN PRODUCCIÓN
+          // Para proteger los datos, la funcionalidad de eliminar ha sido deshabilitada
+          // Si necesitas anular una venta, usa la pantalla "Anular Venta"
         ],
       ),
     );
@@ -222,6 +230,10 @@ class _BuscarEnvioPageState extends State<BuscarEnvioPage> {
     );
   }
 
+  // FUNCIÓN DESHABILITADA POR SEGURIDAD EN PRODUCCIÓN
+  // La eliminación directa de ventas ha sido deshabilitada para proteger los datos
+  // Usa la pantalla "Anular Venta" en su lugar
+  /*
   Future<void> _confirmarEliminarVenta(Venta venta) async {
     final confirmar = await showDialog<bool>(
       context: context,
@@ -271,6 +283,7 @@ class _BuscarEnvioPageState extends State<BuscarEnvioPage> {
       }
     }
   }
+  */
 
   @override
   Widget build(BuildContext context) {
@@ -338,112 +351,212 @@ class _BuscarEnvioPageState extends State<BuscarEnvioPage> {
                               const SizedBox(height: 8),
                           itemBuilder: (context, index) {
                             final venta = _ventasFiltradas[index];
-                            return Card(
-                              elevation: 2,
-                              child: ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor: Colors.purple.shade100,
-                                  child: Text(
-                                    '#',
-                                    style: TextStyle(
-                                      color: Colors.purple.shade700,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 18,
-                                    ),
+                            return _buildVentaCard(
+                              venta,
+                              formatoMoneda,
+                              formatoFecha,
+                            );
+                          },
+                        )
+                : SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Encabezado de envíos del día
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                          child: Card(
+                            elevation: 2,
+                            color: Colors.blue.shade50,
+                            child: Padding(
+                              padding: const EdgeInsets.all(16.0),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.local_shipping,
+                                    color: Colors.blue.shade700,
+                                    size: 32,
                                   ),
-                                ),
-                                title: Text(
-                                  'Boleta #${venta.numeroBoleta} - ${formatoMoneda.format(venta.monto)}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const SizedBox(height: 4),
-                                    Row(
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Icon(
-                                          Icons.person,
-                                          size: 14,
-                                          color: Colors.grey.shade600,
+                                        Text(
+                                          'Envíos de Hoy',
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.blue.shade900,
+                                          ),
                                         ),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          child: Text(
-                                            'Destinatario: ${venta.destinatario}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                            ),
+                                        Text(
+                                          DateFormat(
+                                            'EEEE, d MMMM yyyy',
+                                            'es_CL',
+                                          ).format(DateTime.now()),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.blue.shade700,
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 2),
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          Icons.location_on,
-                                          size: 14,
-                                          color: Colors.grey.shade600,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          'Destino: ${venta.destinoLegible}',
-                                          style: const TextStyle(fontSize: 13),
-                                        ),
-                                      ],
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      formatoFecha.format(venta.fecha),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.grey.shade600,
+                                    decoration: BoxDecoration(
+                                      color: Colors.blue.shade700,
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      '${_ventasHoy.length}',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 16,
                                       ),
                                     ),
-                                  ],
-                                ),
-                                trailing: const Icon(Icons.arrow_forward_ios),
-                                onTap: () => _mostrarDetalleVenta(venta),
+                                  ),
+                                ],
                               ),
-                            );
-                          },
-                        )
-                : Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.search,
-                          size: 80,
-                          color: Colors.grey.shade300,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Busca una venta o envío',
-                          style: TextStyle(
-                            fontSize: 18,
-                            color: Colors.grey.shade600,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          'Ingresa número de boleta o nombre de destinatario',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey.shade500,
+
+                        // Lista de envíos del día
+                        if (_ventasHoy.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(32.0),
+                            child: Center(
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    Icons.inbox_outlined,
+                                    size: 64,
+                                    color: Colors.grey.shade400,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    'No hay envíos registrados hoy',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16.0,
+                            ),
+                            itemCount: _ventasHoy.length,
+                            separatorBuilder: (context, index) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final venta = _ventasHoy[index];
+                              return _buildVentaCard(
+                                venta,
+                                formatoMoneda,
+                                formatoFecha,
+                              );
+                            },
                           ),
-                        ),
+                        const SizedBox(height: 16),
                       ],
                     ),
                   ),
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _cargarVentas,
+        tooltip: 'Actualizar',
+        child: const Icon(Icons.refresh),
+      ),
+    );
+  }
+
+  Widget _buildVentaCard(
+    Venta venta,
+    NumberFormat formatoMoneda,
+    DateFormat formatoFecha,
+  ) {
+    return Card(
+      elevation: 2,
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: venta.metodoPago == 'efectivo'
+              ? Colors.green.shade100
+              : Colors.blue.shade100,
+          child: Icon(
+            venta.metodoPago == 'efectivo' ? Icons.money : Icons.credit_card,
+            color: venta.metodoPago == 'efectivo'
+                ? Colors.green.shade700
+                : Colors.blue.shade700,
+          ),
+        ),
+        title: Text(
+          'Boleta #${venta.numeroBoleta} - ${formatoMoneda.format(venta.monto)}',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Icon(Icons.person, size: 14, color: Colors.grey.shade600),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    'Destinatario: ${venta.destinatario}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Row(
+              children: [
+                Icon(Icons.location_on, size: 14, color: Colors.grey.shade600),
+                const SizedBox(width: 4),
+                Text(
+                  'Destino: ${venta.destinoLegible}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              formatoFecha.format(venta.fecha),
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            ),
+            if (_esAdmin && venta.usuarioNombre.isNotEmpty)
+              Text(
+                'Usuario: ${venta.usuarioNombre}',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.grey.shade500,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+          ],
+        ),
+        trailing: const Icon(Icons.arrow_forward_ios),
+        onTap: () => _mostrarDetalleVenta(venta),
       ),
     );
   }

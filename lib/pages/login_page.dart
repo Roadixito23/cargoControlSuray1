@@ -118,7 +118,7 @@ class _LoginPageState extends State<LoginPage> {
 
                     // Título
                     const Text(
-                      'Cargo Control Suray',
+                      'Suray Cargo',
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
