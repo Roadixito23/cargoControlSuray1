@@ -58,25 +58,44 @@ class PdfService {
                       ),
                     ],
                   ),
-                  // N° Transacción
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.Text(
-                        'N° Transacción',
-                        style: pw.TextStyle(
-                          fontSize: 10,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
+                  // N° Transacción con RUT y marco
+                  pw.Container(
+                    padding: pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColors.white,
+                      border: pw.Border.all(
+                        color: PdfColors.black,
+                        width: 2,
                       ),
-                      pw.Text(
-                        venta.numeroBoleta,
-                        style: pw.TextStyle(
-                          fontSize: 14,
-                          fontWeight: pw.FontWeight.bold,
+                      borderRadius: pw.BorderRadius.circular(4),
+                    ),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        pw.Text(
+                          'RUT: 76.334.380-4',
+                          style: pw.TextStyle(
+                            fontSize: 9,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
                         ),
-                      ),
-                    ],
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          'N° Transacción',
+                          style: pw.TextStyle(
+                            fontSize: 8,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                        pw.Text(
+                          venta.numeroBoleta,
+                          style: pw.TextStyle(
+                            fontSize: 14,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -86,10 +105,6 @@ class PdfService {
               // Línea separadora
               pw.Divider(thickness: 1),
 
-              pw.SizedBox(height: 10),
-
-              // Marca de cinta superior
-              _buildMarcaCinta(),
               pw.SizedBox(height: 10),
 
               // Fecha
@@ -112,17 +127,7 @@ class PdfService {
               _buildCampo('Valor:', montoFormateado, bold: true),
               pw.SizedBox(height: 15),
 
-              // Método de pago y Destino centrados en negrita
-              pw.Center(
-                child: pw.Text(
-                  'Método de pago: ${venta.metodoPagoLegible}',
-                  style: pw.TextStyle(
-                    fontSize: 11,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-              ),
-              pw.SizedBox(height: 5),
+              // Destino centrado en negrita
               pw.Center(
                 child: pw.Text(
                   'Destino: ${venta.destinoLegible}',
@@ -152,11 +157,6 @@ class PdfService {
                 venta.usuarioNombre,
                 style: const pw.TextStyle(fontSize: 10),
               ),
-
-              pw.SizedBox(height: 15),
-
-              // Marca de cinta inferior
-              _buildMarcaCinta(),
             ],
           );
         },
@@ -267,31 +267,48 @@ class PdfService {
                       ),
                     ],
                   ),
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.Text(
-                        'N° Transacción',
-                        style: pw.TextStyle(
-                          fontSize: 10,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
+                  pw.Container(
+                    padding: pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColors.white,
+                      border: pw.Border.all(
+                        color: PdfColors.black,
+                        width: 2,
                       ),
-                      pw.Text(
-                        venta.numeroBoleta,
-                        style: pw.TextStyle(
-                          fontSize: 14,
-                          fontWeight: pw.FontWeight.bold,
+                      borderRadius: pw.BorderRadius.circular(4),
+                    ),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        pw.Text(
+                          'RUT: 76.334.380-4',
+                          style: pw.TextStyle(
+                            fontSize: 9,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
                         ),
-                      ),
-                    ],
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          'N° Transacción',
+                          style: pw.TextStyle(
+                            fontSize: 8,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                        pw.Text(
+                          venta.numeroBoleta,
+                          style: pw.TextStyle(
+                            fontSize: 14,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
               pw.SizedBox(height: 15),
               pw.Divider(thickness: 1),
-              pw.SizedBox(height: 10),
-              _buildMarcaCinta(),
               pw.SizedBox(height: 10),
               _buildCampo('Fecha:', fechaFormateada),
               pw.SizedBox(height: 8),
@@ -303,16 +320,6 @@ class PdfService {
               pw.SizedBox(height: 8),
               _buildCampo('Valor:', montoFormateado, bold: true),
               pw.SizedBox(height: 15),
-              pw.Center(
-                child: pw.Text(
-                  'Método de pago: ${venta.metodoPagoLegible}',
-                  style: pw.TextStyle(
-                    fontSize: 11,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-              ),
-              pw.SizedBox(height: 5),
               pw.Center(
                 child: pw.Text(
                   'Destino: ${venta.destinoLegible}',
@@ -337,8 +344,6 @@ class PdfService {
                 venta.usuarioNombre,
                 style: const pw.TextStyle(fontSize: 10),
               ),
-              pw.SizedBox(height: 15),
-              _buildMarcaCinta(),
             ],
           );
         },

@@ -95,6 +95,7 @@ class _HomePageState extends State<HomePage> {
   bool _esAdmin = false;
   bool _isLoadingAdmin = true;
   final UsuariosService _usuariosService = UsuariosService();
+  final GlobalKey<VentaPageState> _ventaPageKey = GlobalKey<VentaPageState>();
 
   @override
   void initState() {
@@ -154,7 +155,7 @@ class _HomePageState extends State<HomePage> {
 
     // Construir la lista de páginas dinámicamente
     final List<Widget> pages = [
-      const VentaPage(),
+      VentaPage(key: _ventaPageKey),
       const CierreCajaPage(),
       const BuscarEnvioPage(),
       const ReimprimirPage(),
@@ -181,6 +182,22 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         title: Text(titulos[_selectedIndex]),
+        actions: [
+          if (_selectedIndex == 0) // Solo mostrar en página de ventas
+            IconButton(
+              icon: const Text(
+                'D',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              tooltip: 'Rellenar datos de prueba',
+              onPressed: () {
+                _ventaPageKey.currentState?.rellenarDatosDebug();
+              },
+            ),
+        ],
       ),
       drawer: Drawer(
         child: ListView(

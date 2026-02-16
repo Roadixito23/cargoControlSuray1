@@ -9,10 +9,10 @@ class VentaPage extends StatefulWidget {
   const VentaPage({super.key});
 
   @override
-  State<VentaPage> createState() => _VentaPageState();
+  State<VentaPage> createState() => VentaPageState();
 }
 
-class _VentaPageState extends State<VentaPage> {
+class VentaPageState extends State<VentaPage> {
   final VentasService _ventasService = VentasService();
   final UsuariosService _usuariosService = UsuariosService();
   final PdfService _pdfService = PdfService();
@@ -107,6 +107,25 @@ class _VentaPageState extends State<VentaPage> {
       if (_autocompletarItem) {
         _itemController.text = (_contadorItemDia + 1).toString();
       }
+    });
+  }
+
+  /// Método para rellenar datos de prueba y mostrar resumen (debug)
+  void rellenarDatosDebug() {
+    setState(() {
+      _destino = 'aysen';
+      _itemController.text = '1';
+      _cantidadController.text = '2';
+      _tipoProductoController.text = 'Caja';
+      _montoController.text = '5000';
+      _destinatarioController.text = 'Juan Pérez';
+      _remitenteController.text = 'María González';
+      _metodoPago = 'efectivo';
+    });
+
+    // Mostrar el resumen de venta después de rellenar
+    Future.delayed(const Duration(milliseconds: 100), () {
+      _mostrarResumenVenta();
     });
   }
 
