@@ -39,6 +39,9 @@ dependencies:
   
   # Almacenamiento local
   shared_preferences: ^2.2.2
+
+  # Firebase core
+  firebase_core: ^2.10.0
   
   # Acceso a directorios del sistema
   path_provider: ^2.1.2
