@@ -1,6 +1,8 @@
+import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import '../models/venta.dart';
 
@@ -9,9 +11,34 @@ class PdfService {
   static const double anchoPapel = 80 * 2.83465; // ~227 puntos
   static const double alturaPapel = 842; // Altura estándar (ajustable)
 
+  // Cache estático del logo para evitar cargar desde assets en cada impresión
+  static Uint8List? _logoCache;
+
+  /// Precarga el logo en memoria. Llamar al inicio de la app para impresiones más rápidas.
+  static Future<void> precalentar() async {
+    if (_logoCache != null) return;
+    try {
+      final bytes = await rootBundle.load('assets/logo/suraycargo.png');
+      _logoCache = bytes.buffer.asUint8List();
+    } catch (_) {
+      _logoCache = null;
+    }
+  }
+
+  /// Obtiene el logo desde cache o lo carga si no está en cache
+  static Future<pw.ImageProvider?> _obtenerLogo() async {
+    if (_logoCache == null) {
+      await precalentar();
+    }
+    return _logoCache != null ? pw.MemoryImage(_logoCache!) : null;
+  }
+
   /// Genera un PDF con formato de ticket térmico de 80mm
   Future<void> generarPdfVenta(Venta venta) async {
     final pdf = pw.Document();
+
+    // Obtener logo desde cache
+    final logoImage = await _obtenerLogo();
 
     // Formato de fecha
     final formatoFecha = DateFormat('dd/MM/yyyy HH:mm', 'es_CL');
@@ -33,31 +60,16 @@ class PdfService {
           return pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              // Encabezado: Suray Cargo a la izquierda y N° Transacción a la derecha
+              // Encabezado: Logo a la izquierda y N° Transacción a la derecha
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
                 children: [
-                  // Suray Cargo
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        'Suray',
-                        style: pw.TextStyle(
-                          fontSize: 18,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                      pw.Text(
-                        'Cargo',
-                        style: pw.TextStyle(
-                          fontSize: 18,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
+                  // Logo
+                  if (logoImage != null)
+                    pw.Image(logoImage, width: 90, height: 50, fit: pw.BoxFit.contain)
+                  else
+                    pw.SizedBox(width: 90),
                   // N° Transacción con RUT y marco
                   pw.Container(
                     padding: pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -123,8 +135,21 @@ class PdfService {
               _buildCampo('Remitente:', venta.remitente),
               pw.SizedBox(height: 8),
 
+              pw.Divider(thickness: 1),
+              pw.SizedBox(height: 6),
+
+              // Vendedor
+              _buildCampo('Vendedor:', venta.usuarioNombre),
+              pw.SizedBox(height: 6),
+
               // Valor
-              _buildCampo('Valor:', montoFormateado, bold: true),
+              pw.Text(
+                montoFormateado,
+                style: pw.TextStyle(
+                  fontSize: 16,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
               pw.SizedBox(height: 15),
 
               // Destino centrado en negrita
@@ -139,24 +164,7 @@ class PdfService {
               ),
               pw.SizedBox(height: 15),
 
-              // Línea separadora
               pw.Divider(thickness: 1),
-
-              pw.SizedBox(height: 10),
-
-              // Usuario que generó la venta
-              pw.Text(
-                'Generado por:',
-                style: pw.TextStyle(
-                  fontSize: 9,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.SizedBox(height: 3),
-              pw.Text(
-                venta.usuarioNombre,
-                style: const pw.TextStyle(fontSize: 10),
-              ),
             ],
           );
         },
@@ -236,6 +244,9 @@ class PdfService {
     );
     final montoFormateado = formatoMoneda.format(venta.monto);
 
+    // Obtener logo desde cache
+    final logoImage = await _obtenerLogo();
+
     pdf.addPage(
       pw.Page(
         pageFormat: PdfPageFormat(anchoPapel, alturaPapel),
@@ -244,29 +255,16 @@ class PdfService {
           return pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
+              // Encabezado: Logo a la izquierda y N° Transacción a la derecha
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
                 children: [
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        'Suray',
-                        style: pw.TextStyle(
-                          fontSize: 18,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                      pw.Text(
-                        'Cargo',
-                        style: pw.TextStyle(
-                          fontSize: 18,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
+                  // Logo
+                  if (logoImage != null)
+                    pw.Image(logoImage, width: 90, height: 50, fit: pw.BoxFit.contain)
+                  else
+                    pw.SizedBox(width: 90),
                   pw.Container(
                     padding: pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                     decoration: pw.BoxDecoration(
@@ -318,7 +316,22 @@ class PdfService {
               pw.SizedBox(height: 8),
               _buildCampo('Remitente:', venta.remitente),
               pw.SizedBox(height: 8),
-              _buildCampo('Valor:', montoFormateado, bold: true),
+
+              pw.Divider(thickness: 1),
+              pw.SizedBox(height: 6),
+
+              // Vendedor
+              _buildCampo('Vendedor:', venta.usuarioNombre),
+              pw.SizedBox(height: 6),
+
+              // Valor
+              pw.Text(
+                montoFormateado,
+                style: pw.TextStyle(
+                  fontSize: 16,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
               pw.SizedBox(height: 15),
               pw.Center(
                 child: pw.Text(
@@ -331,19 +344,6 @@ class PdfService {
               ),
               pw.SizedBox(height: 15),
               pw.Divider(thickness: 1),
-              pw.SizedBox(height: 10),
-              pw.Text(
-                'Generado por:',
-                style: pw.TextStyle(
-                  fontSize: 9,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.SizedBox(height: 3),
-              pw.Text(
-                venta.usuarioNombre,
-                style: const pw.TextStyle(fontSize: 10),
-              ),
             ],
           );
         },

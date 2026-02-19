@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'pages/splash_page.dart';
 import 'pages/login_page.dart';
 import 'pages/venta_page.dart';
 import 'pages/cierre_caja_page.dart';
@@ -36,7 +37,7 @@ class SurayCargoApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         useMaterial3: true,
       ),
-      home: const AuthChecker(),
+      home: const SplashPage(),
       routes: {
         '/login': (context) => const LoginPage(),
         '/home': (context) => const HomePage(),
