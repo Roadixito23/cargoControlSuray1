@@ -1,1 +1,29 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"suray-cargo-db","appId":"1:1056961231657:android:97899984e713b4acc81538","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"suray-cargo-db","configurations":{"android":"1:1056961231657:android:97899984e713b4acc81538","ios":"1:1056961231657:ios:e6092a17e60f2689c81538","macos":"1:1056961231657:ios:e6092a17e60f2689c81538","web":"1:1056961231657:web:4f0f12494f7513a5c81538","windows":"1:1056961231657:web:5c1f66fef50621fbc81538"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "suray-cargo-db",
+          "appId": "1:1056961231657:android:97899984e713b4acc81538",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "suray-cargo-db",
+          "configurations": {
+            "android": "1:1056961231657:android:97899984e713b4acc81538",
+            "ios": "1:1056961231657:ios:e6092a17e60f2689c81538",
+            "macos": "1:1056961231657:ios:e6092a17e60f2689c81538",
+            "web": "1:1056961231657:web:4f0f12494f7513a5c81538",
+            "windows": "1:1056961231657:web:5c1f66fef50621fbc81538"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  }
+}

@@ -1,41 +1,105 @@
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/venta.dart';
+import 'auditoria_service.dart';
 
 class VentasService {
-  static const String _ventasKey = 'ventas_guardadas';
-  static const String _contadorBoletaKey = 'contador_boleta';
+  static final FirebaseFirestore _db = FirebaseFirestore.instance;
+  static const String _colVentas = 'ventas';
+  static const String _colCounters = 'counters';
 
-  // Obtener el siguiente número de boleta
-  Future<String> obtenerSiguienteNumeroBoleta() async {
+  // ── Helpers de conversión Firestore ──────────────────────────────────────────
+
+  /// Convierte un Venta a un mapa para Firestore (DateTime → Timestamp).
+  Map<String, dynamic> _toFirestore(Venta venta) {
+    final map = venta.toJson();
+    map['fecha'] = Timestamp.fromDate(venta.fecha);
+    if (venta.fechaAnulacion != null) {
+      map['fechaAnulacion'] = Timestamp.fromDate(venta.fechaAnulacion!);
+    } else {
+      map['fechaAnulacion'] = null;
+    }
+    return map;
+  }
+
+  /// Convierte un documento de Firestore a Venta (Timestamp → DateTime).
+  Venta _fromFirestore(Map<String, dynamic> data) {
+    final map = Map<String, dynamic>.from(data);
+    if (map['fecha'] is Timestamp) {
+      map['fecha'] = (map['fecha'] as Timestamp).toDate().toIso8601String();
+    }
+    if (map['fechaAnulacion'] is Timestamp) {
+      map['fechaAnulacion'] =
+          (map['fechaAnulacion'] as Timestamp).toDate().toIso8601String();
+    }
+    return Venta.fromJson(map);
+  }
+
+  /// Clave del documento de contador según la sucursal.
+  String _counterDocId(String sucursal) =>
+      sucursal == 'aysen' ? 'boleta_aysen' : 'boleta_coyhaique';
+
+  /// Prefijo de boleta según la sucursal.
+  String _prefijo(String sucursal) => sucursal == 'aysen' ? 'AYS' : 'COY';
+
+  // ── Contadores de boleta ──────────────────────────────────────────────────────
+
+  /// Solo lee el próximo número sin incrementar el contador (para previsualización).
+  Future<String> peekSiguienteNumeroBoleta([String sucursal = 'coyhaique']) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final contador = prefs.getInt(_contadorBoletaKey) ?? 0;
-      final nuevoContador = contador + 1;
-      await prefs.setInt(_contadorBoletaKey, nuevoContador);
-
-      // Formatear a 6 dígitos (000001)
-      return nuevoContador.toString().padLeft(6, '0');
+      final docRef = _db.collection(_colCounters).doc(_counterDocId(sucursal));
+      final snap = await docRef.get();
+      final contador = snap.exists ? (snap.data()?['contador'] as int? ?? 0) : 0;
+      return '${_prefijo(sucursal)}-${(contador + 1).toString().padLeft(6, '0')}';
     } catch (e) {
-      print('Error al obtener número de boleta: $e');
-      return '000000';
+      return '???-000000';
     }
   }
+
+  /// Incrementa el contador y retorna el número (usar solo al registrar una venta).
+  Future<String> obtenerSiguienteNumeroBoleta([String sucursal = 'coyhaique']) async {
+    try {
+      final docRef = _db.collection(_colCounters).doc(_counterDocId(sucursal));
+      final prefijo = _prefijo(sucursal);
+
+      final numeroBoleta = await _db.runTransaction<String>((transaction) async {
+        final snap = await transaction.get(docRef);
+        final currentCount =
+            snap.exists ? (snap.data()?['contador'] as int? ?? 0) : 0;
+        final newCount = currentCount + 1;
+        transaction.set(
+          docRef,
+          {'contador': newCount},
+          SetOptions(merge: true),
+        );
+        return '$prefijo-${newCount.toString().padLeft(6, '0')}';
+      });
+
+      return numeroBoleta;
+    } catch (e) {
+      print('Error al obtener número de boleta: $e');
+      return '???-000000';
+    }
+  }
+
+  // ── Operaciones CRUD de ventas ────────────────────────────────────────────────
 
   // Guardar una venta
   Future<bool> guardarVenta(Venta venta) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final ventas = await obtenerVentas();
-
-      ventas.add(venta);
-
-      // Convertir a JSON y guardar
-      final ventasJson = ventas.map((v) => v.toJson()).toList();
-      final ventasString = jsonEncode(ventasJson);
-
-      await prefs.setString(_ventasKey, ventasString);
-
+      await _db
+          .collection(_colVentas)
+          .doc(venta.id)
+          .set(_toFirestore(venta));
+      await AuditoriaService.registrar(
+        accion: 'crear_venta',
+        detalles: 'Boleta ${venta.numeroBoleta} — '
+            '${venta.destinoLegible} — '
+            '\$${venta.monto.toStringAsFixed(0)} '
+            '(${venta.metodoPagoLegible})',
+        documentoId: venta.id,
+        coleccion: _colVentas,
+      );
       return true;
     } catch (e) {
       print('Error al guardar venta: $e');
@@ -43,18 +107,14 @@ class VentasService {
     }
   }
 
-  // Obtener todas las ventas
+  // Obtener todas las ventas (orden descendente por fecha)
   Future<List<Venta>> obtenerVentas() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final ventasString = prefs.getString(_ventasKey);
-
-      if (ventasString == null || ventasString.isEmpty) {
-        return [];
-      }
-
-      final List<dynamic> ventasJson = jsonDecode(ventasString);
-      return ventasJson.map((json) => Venta.fromJson(json)).toList();
+      final snap = await _db
+          .collection(_colVentas)
+          .orderBy('fecha', descending: true)
+          .get();
+      return snap.docs.map((doc) => _fromFirestore(doc.data())).toList();
     } catch (e) {
       print('Error al obtener ventas: $e');
       return [];
@@ -63,14 +123,22 @@ class VentasService {
 
   // Obtener ventas de hoy
   Future<List<Venta>> obtenerVentasHoy() async {
-    final todasVentas = await obtenerVentas();
-    final hoy = DateTime.now();
+    try {
+      final now = DateTime.now();
+      final startOfDay = DateTime(now.year, now.month, now.day);
+      final endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
 
-    return todasVentas.where((venta) {
-      return venta.fecha.year == hoy.year &&
-          venta.fecha.month == hoy.month &&
-          venta.fecha.day == hoy.day;
-    }).toList();
+      final snap = await _db
+          .collection(_colVentas)
+          .where('fecha',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
+          .where('fecha', isLessThanOrEqualTo: Timestamp.fromDate(endOfDay))
+          .get();
+      return snap.docs.map((doc) => _fromFirestore(doc.data())).toList();
+    } catch (e) {
+      print('Error al obtener ventas de hoy: $e');
+      return [];
+    }
   }
 
   // Calcular total de ventas
@@ -90,7 +158,6 @@ class VentasService {
     final ventas = await obtenerVentas();
     double efectivo = 0.0;
     double tarjeta = 0.0;
-
     for (var venta in ventas) {
       if (venta.metodoPago == 'efectivo') {
         efectivo += venta.monto;
@@ -98,79 +165,35 @@ class VentasService {
         tarjeta += venta.monto;
       }
     }
-
     return {'efectivo': efectivo, 'tarjeta': tarjeta};
   }
 
   // FUNCIÓN DESHABILITADA POR SEGURIDAD EN PRODUCCIÓN
-  // La eliminación directa de ventas ha sido deshabilitada para proteger los datos
-  // Usa la función anularVenta() en su lugar para mantener el historial
   Future<bool> eliminarVenta(String ventaId) async {
     print('ADVERTENCIA: Intento de eliminar venta bloqueado por seguridad');
     print('Usa anularVenta() en su lugar para mantener el historial');
-    return false; // Siempre retorna false para bloquear la eliminación
-
-    /* CÓDIGO ORIGINAL COMENTADO POR SEGURIDAD
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final ventas = await obtenerVentas();
-
-      ventas.removeWhere((venta) => venta.id == ventaId);
-
-      final ventasJson = ventas.map((v) => v.toJson()).toList();
-      final ventasString = jsonEncode(ventasJson);
-
-      await prefs.setString(_ventasKey, ventasString);
-
-      return true;
-    } catch (e) {
-      print('Error al eliminar venta: $e');
-      return false;
-    }
-    */
+    return false;
   }
 
   // FUNCIÓN DESHABILITADA POR SEGURIDAD EN PRODUCCIÓN
-  // Esta función es extremadamente peligrosa y ha sido deshabilitada permanentemente
-  // NO USAR EN PRODUCCIÓN - Elimina TODAS las ventas sin posibilidad de recuperación
   Future<bool> limpiarVentas() async {
     print('ADVERTENCIA CRÍTICA: Intento de limpiar todas las ventas BLOQUEADO');
-    print(
-      'Esta acción eliminaría TODOS los datos de ventas de forma permanente',
-    );
-    return false; // Siempre retorna false para bloquear
-
-    /* CÓDIGO ORIGINAL BLOQUEADO POR SEGURIDAD - NO DESCOMENTAR
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_ventasKey);
-      return true;
-    } catch (e) {
-      print('Error al limpiar ventas: $e');
-      return false;
-    }
-    */
+    return false;
   }
 
   // Limpiar solo las ventas del día actual
   Future<bool> limpiarVentasHoy() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final todasVentas = await obtenerVentas();
-      final hoy = DateTime.now();
-
-      // Filtrar para mantener solo las ventas que NO son de hoy
-      final ventasAMantener = todasVentas.where((venta) {
-        return !(venta.fecha.year == hoy.year &&
-            venta.fecha.month == hoy.month &&
-            venta.fecha.day == hoy.day);
-      }).toList();
-
-      // Guardar las ventas filtradas
-      final ventasJson = ventasAMantener.map((v) => v.toJson()).toList();
-      final ventasString = jsonEncode(ventasJson);
-      await prefs.setString(_ventasKey, ventasString);
-
+      final ventasHoy = await obtenerVentasHoy();
+      const batchSize = 500;
+      for (int i = 0; i < ventasHoy.length; i += batchSize) {
+        final batch = _db.batch();
+        final chunk = ventasHoy.skip(i).take(batchSize);
+        for (final venta in chunk) {
+          batch.delete(_db.collection(_colVentas).doc(venta.id));
+        }
+        await batch.commit();
+      }
       return true;
     } catch (e) {
       print('Error al limpiar ventas del día: $e');
@@ -180,14 +203,38 @@ class VentasService {
 
   // Obtener ventas por usuario
   Future<List<Venta>> obtenerVentasPorUsuario(String usuarioId) async {
-    final todasVentas = await obtenerVentas();
-    return todasVentas.where((venta) => venta.usuarioId == usuarioId).toList();
+    try {
+      final snap = await _db
+          .collection(_colVentas)
+          .where('usuarioId', isEqualTo: usuarioId)
+          .orderBy('fecha', descending: true)
+          .get();
+      return snap.docs.map((doc) => _fromFirestore(doc.data())).toList();
+    } catch (e) {
+      print('Error al obtener ventas por usuario: $e');
+      return [];
+    }
   }
 
-  // Obtener ventas de hoy por usuario
+  // Obtener ventas de hoy por usuario (requiere índice compuesto: usuarioId + fecha)
   Future<List<Venta>> obtenerVentasHoyPorUsuario(String usuarioId) async {
-    final ventasHoy = await obtenerVentasHoy();
-    return ventasHoy.where((venta) => venta.usuarioId == usuarioId).toList();
+    try {
+      final now = DateTime.now();
+      final startOfDay = DateTime(now.year, now.month, now.day);
+      final endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
+
+      final snap = await _db
+          .collection(_colVentas)
+          .where('usuarioId', isEqualTo: usuarioId)
+          .where('fecha',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
+          .where('fecha', isLessThanOrEqualTo: Timestamp.fromDate(endOfDay))
+          .get();
+      return snap.docs.map((doc) => _fromFirestore(doc.data())).toList();
+    } catch (e) {
+      print('Error al obtener ventas de hoy por usuario: $e');
+      return [];
+    }
   }
 
   // Calcular total de ventas por usuario
@@ -209,7 +256,6 @@ class VentasService {
     final ventas = await obtenerVentasPorUsuario(usuarioId);
     double efectivo = 0.0;
     double tarjeta = 0.0;
-
     for (var venta in ventas) {
       if (venta.metodoPago == 'efectivo') {
         efectivo += venta.monto;
@@ -217,7 +263,6 @@ class VentasService {
         tarjeta += venta.monto;
       }
     }
-
     return {'efectivo': efectivo, 'tarjeta': tarjeta};
   }
 
@@ -234,20 +279,25 @@ class VentasService {
     return jsonEncode(ventasJson);
   }
 
-  // Importar ventas desde JSON string (para restaurar respaldo)
+  // Importar ventas desde JSON string (para restaurar respaldo) — batch write
   Future<bool> importarVentasDesdeJson(String jsonString) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
       final List<dynamic> ventasJson = jsonDecode(jsonString);
+      final ventas = ventasJson.map((j) => Venta.fromJson(j)).toList();
 
-      // Validar que sea un array válido parseando cada elemento
-      for (var json in ventasJson) {
-        Venta.fromJson(json); // Validar estructura
+      // Batch write en grupos de 500 (límite de Firestore)
+      const batchSize = 500;
+      for (int i = 0; i < ventas.length; i += batchSize) {
+        final batch = _db.batch();
+        final chunk = ventas.skip(i).take(batchSize);
+        for (final venta in chunk) {
+          batch.set(
+            _db.collection(_colVentas).doc(venta.id),
+            _toFirestore(venta),
+          );
+        }
+        await batch.commit();
       }
-
-      // Guardar las ventas
-      final ventasString = jsonEncode(ventasJson);
-      await prefs.setString(_ventasKey, ventasString);
 
       return true;
     } catch (e) {
@@ -256,61 +306,38 @@ class VentasService {
     }
   }
 
-  // Anular una venta
+  // Anular una venta (actualiza el documento existente)
   Future<bool> anularVenta(
     String ventaId,
     String motivo,
     String usuarioNombre,
   ) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final ventas = await obtenerVentas();
+      final docRef = _db.collection(_colVentas).doc(ventaId);
+      final snap = await docRef.get();
 
-      // Buscar la venta
-      final indice = ventas.indexWhere((venta) => venta.id == ventaId);
-      if (indice == -1) {
+      if (!snap.exists) {
         print('Venta no encontrada');
         return false;
       }
 
-      final ventaOriginal = ventas[indice];
-
-      // Si ya está anulada, no hacer nada
-      if (ventaOriginal.anulada) {
+      if (snap.data()?['anulada'] == true) {
         print('La venta ya está anulada');
         return false;
       }
 
-      // Crear una nueva venta anulada
-      final ventaAnulada = Venta(
-        id: ventaOriginal.id,
-        numeroBoleta: ventaOriginal.numeroBoleta,
-        monto: ventaOriginal.monto,
-        metodoPago: ventaOriginal.metodoPago,
-        fecha: ventaOriginal.fecha,
-        descripcion: ventaOriginal.descripcion,
-        destino: ventaOriginal.destino,
-        item: ventaOriginal.item,
-        cantidad: ventaOriginal.cantidad,
-        tipoProducto: ventaOriginal.tipoProducto,
-        destinatario: ventaOriginal.destinatario,
-        remitente: ventaOriginal.remitente,
-        usuarioId: ventaOriginal.usuarioId,
-        usuarioNombre: ventaOriginal.usuarioNombre,
-        numeroOperacion: ventaOriginal.numeroOperacion,
-        anulada: true,
-        motivoAnulacion: motivo,
-        fechaAnulacion: DateTime.now(),
-        usuarioAnulacion: usuarioNombre,
+      await docRef.update({
+        'anulada': true,
+        'motivoAnulacion': motivo,
+        'fechaAnulacion': Timestamp.fromDate(DateTime.now()),
+        'usuarioAnulacion': usuarioNombre,
+      });
+      await AuditoriaService.registrar(
+        accion: 'anular_venta',
+        detalles: 'Anulación de venta $ventaId — Motivo: $motivo',
+        documentoId: ventaId,
+        coleccion: _colVentas,
       );
-
-      // Reemplazar la venta original con la anulada
-      ventas[indice] = ventaAnulada;
-
-      // Guardar
-      final ventasJson = ventas.map((v) => v.toJson()).toList();
-      final ventasString = jsonEncode(ventasJson);
-      await prefs.setString(_ventasKey, ventasString);
 
       return true;
     } catch (e) {

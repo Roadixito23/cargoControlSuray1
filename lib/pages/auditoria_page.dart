@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../models/venta.dart';
-import '../services/ventas_service.dart';
-import '../services/usuarios_service.dart';
+import '../services/auditoria_service.dart';
 
 class AuditoriaPage extends StatefulWidget {
   const AuditoriaPage({super.key});
@@ -12,532 +10,434 @@ class AuditoriaPage extends StatefulWidget {
 }
 
 class _AuditoriaPageState extends State<AuditoriaPage> {
-  final VentasService _ventasService = VentasService();
-  final UsuariosService _usuariosService = UsuariosService();
-  
-  List<Venta> _ventas = [];
-  List<Venta> _ventasFiltradas = [];
+  List<RegistroAuditoria> _registros = [];
+  List<Map<String, String>> _usuarios = [];
   bool _isLoading = true;
-  String _filtroSeleccionado = 'hoy'; // hoy, mes, año, todas
-  DateTime _fechaSeleccionada = DateTime.now();
-  String? _usuarioSeleccionado; // null = todos los usuarios
-  List<String> _usuariosDisponibles = [];
+
+  // Filtros
+  String _filtroAccion = '';
+  String _filtroUsuarioId = '';
+  DateTime? _desde;
+  DateTime? _hasta;
 
   @override
   void initState() {
     super.initState();
-    _cargarVentas();
+    _cargar();
   }
 
-  Future<void> _cargarVentas() async {
-    setState(() {
-      _isLoading = true;
-    });
-
+  Future<void> _cargar() async {
+    setState(() => _isLoading = true);
     try {
-      final ventas = await _ventasService.obtenerVentas();
-      
-      // Obtener lista de todos los usuarios (con y sin ventas)
-      final usuarios = await _usuariosService.obtenerUsuarios();
-      final usuariosNombres = usuarios
-          .map((u) => u.nombre)
-          .toList();
-      
+      final resultados = await Future.wait([
+        AuditoriaService.obtenerRegistros(
+          limit: 300,
+          usuarioId: _filtroUsuarioId.isEmpty ? null : _filtroUsuarioId,
+          accion: _filtroAccion.isEmpty ? null : _filtroAccion,
+          desde: _desde,
+          hasta: _hasta,
+        ),
+        AuditoriaService.obtenerUsuariosConRegistros(),
+      ]);
       setState(() {
-        _ventas = ventas;
-        _usuariosDisponibles = ['Todos', ...usuariosNombres];
-        _aplicarFiltro();
+        _registros = resultados[0] as List<RegistroAuditoria>;
+        _usuarios = resultados[1] as List<Map<String, String>>;
         _isLoading = false;
       });
     } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
+      setState(() => _isLoading = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al cargar ventas: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Error al cargar auditoría: $e'),
+              backgroundColor: Colors.red),
         );
       }
     }
   }
 
-  void _aplicarFiltro() {
-    List<Venta> resultado = [];
-
-    switch (_filtroSeleccionado) {
-      case 'hoy':
-        resultado = _ventas.where((venta) {
-          return venta.fecha.year == _fechaSeleccionada.year &&
-              venta.fecha.month == _fechaSeleccionada.month &&
-              venta.fecha.day == _fechaSeleccionada.day;
-        }).toList();
-        break;
-      case 'mes':
-        resultado = _ventas.where((venta) {
-          return venta.fecha.year == _fechaSeleccionada.year &&
-              venta.fecha.month == _fechaSeleccionada.month;
-        }).toList();
-        break;
-      case 'año':
-        resultado = _ventas.where((venta) {
-          return venta.fecha.year == _fechaSeleccionada.year;
-        }).toList();
-        break;
-      case 'todas':
-        resultado = _ventas;
-        break;
-    }
-
-    // Filtrar por usuario si se seleccionó uno específico
-    if (_usuarioSeleccionado != null && _usuarioSeleccionado != 'Todos') {
-      resultado = resultado.where((venta) => 
-        venta.usuarioNombre == _usuarioSeleccionado
-      ).toList();
-    }
-
+  void _limpiarFiltros() {
     setState(() {
-      _ventasFiltradas = resultado.reversed.toList();
+      _filtroAccion = '';
+      _filtroUsuarioId = '';
+      _desde = null;
+      _hasta = null;
     });
+    _cargar();
   }
 
-  Future<void> _seleccionarFecha() async {
+  Future<void> _seleccionarFecha(bool esDesde) async {
     final fecha = await showDatePicker(
       context: context,
-      initialDate: _fechaSeleccionada,
-      firstDate: DateTime(2020),
+      initialDate: DateTime.now(),
+      firstDate: DateTime(2024),
       lastDate: DateTime.now(),
-      locale: const Locale('es', 'ES'),
+      locale: const Locale('es', 'CL'),
     );
-
     if (fecha != null) {
-      setState(() {
-        _fechaSeleccionada = fecha;
-        _aplicarFiltro();
-      });
+      setState(() => esDesde ? _desde = fecha : _hasta = fecha);
+      _cargar();
     }
   }
 
-  double _calcularTotal() {
-    return _ventasFiltradas.fold(0.0, (sum, venta) => sum + venta.monto);
-  }
+  // ── Helpers de presentación ───────────────────────────────────────────────────
 
-  Map<String, double> _calcularTotalPorMetodo() {
-    double efectivo = 0.0;
-    double tarjeta = 0.0;
+  static const Map<String, _AccionInfo> _infoAccion = {
+    'login': _AccionInfo(
+        label: 'Inicio sesión',
+        icon: Icons.login,
+        color: Color(0xFF2E7D32)),
+    'logout': _AccionInfo(
+        label: 'Cierre sesión',
+        icon: Icons.logout,
+        color: Color(0xFFE65100)),
+    'crear_venta': _AccionInfo(
+        label: 'Nueva venta',
+        icon: Icons.receipt_long,
+        color: Color(0xFF1565C0)),
+    'anular_venta': _AccionInfo(
+        label: 'Anulación',
+        icon: Icons.cancel,
+        color: Color(0xFFC62828)),
+    'crear_usuario': _AccionInfo(
+        label: 'Crear usuario',
+        icon: Icons.person_add,
+        color: Color(0xFF6A1B9A)),
+    'editar_usuario': _AccionInfo(
+        label: 'Editar usuario',
+        icon: Icons.manage_accounts,
+        color: Color(0xFF00695C)),
+    'eliminar_usuario': _AccionInfo(
+        label: 'Eliminar usuario',
+        icon: Icons.person_remove,
+        color: Color(0xFFB71C1C)),
+  };
 
-    for (var venta in _ventasFiltradas) {
-      if (venta.metodoPago == 'efectivo') {
-        efectivo += venta.monto;
-      } else {
-        tarjeta += venta.monto;
-      }
-    }
+  _AccionInfo _info(String accion) =>
+      _infoAccion[accion] ??
+      const _AccionInfo(
+          label: 'Acción',
+          icon: Icons.info_outline,
+          color: Color(0xFF546E7A));
 
-    return {'efectivo': efectivo, 'tarjeta': tarjeta};
-  }
+  static const List<Map<String, String>> _opcionesAccion = [
+    {'value': '', 'label': 'Todas'},
+    {'value': 'login', 'label': 'Inicio sesión'},
+    {'value': 'logout', 'label': 'Cierre sesión'},
+    {'value': 'crear_venta', 'label': 'Nueva venta'},
+    {'value': 'anular_venta', 'label': 'Anulación'},
+    {'value': 'crear_usuario', 'label': 'Crear usuario'},
+    {'value': 'editar_usuario', 'label': 'Editar usuario'},
+    {'value': 'eliminar_usuario', 'label': 'Eliminar usuario'},
+  ];
 
-  Map<String, int> _calcularVentasPorDestino() {
-    Map<String, int> resultado = {'aysen': 0, 'coyhaique': 0};
-
-    for (var venta in _ventasFiltradas) {
-      resultado[venta.destino] = (resultado[venta.destino] ?? 0) + 1;
-    }
-
-    return resultado;
-  }
+  // ── Build ─────────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    final formatoMoneda = NumberFormat.currency(
-      locale: 'es_CL',
-      symbol: '\$',
-      decimalDigits: 0,
-    );
-    final formatoFecha = DateFormat('dd/MM/yyyy HH:mm');
-
-    final total = _calcularTotal();
-    final totalesPorMetodo = _calcularTotalPorMetodo();
-    final ventasPorDestino = _calcularVentasPorDestino();
-
     return Scaffold(
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Filtros
-                  Card(
-                    elevation: 4,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Filtros de Auditoría',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              ChoiceChip(
-                                label: const Text('Hoy'),
-                                selected: _filtroSeleccionado == 'hoy',
-                                onSelected: (selected) {
-                                  if (selected) {
-                                    setState(() {
-                                      _filtroSeleccionado = 'hoy';
-                                      _fechaSeleccionada = DateTime.now();
-                                      _aplicarFiltro();
-                                    });
-                                  }
-                                },
-                              ),
-                              ChoiceChip(
-                                label: const Text('Este Mes'),
-                                selected: _filtroSeleccionado == 'mes',
-                                onSelected: (selected) {
-                                  if (selected) {
-                                    setState(() {
-                                      _filtroSeleccionado = 'mes';
-                                      _fechaSeleccionada = DateTime.now();
-                                      _aplicarFiltro();
-                                    });
-                                  }
-                                },
-                              ),
-                              ChoiceChip(
-                                label: const Text('Este Año'),
-                                selected: _filtroSeleccionado == 'año',
-                                onSelected: (selected) {
-                                  if (selected) {
-                                    setState(() {
-                                      _filtroSeleccionado = 'año';
-                                      _fechaSeleccionada = DateTime.now();
-                                      _aplicarFiltro();
-                                    });
-                                  }
-                                },
-                              ),
-                              ChoiceChip(
-                                label: const Text('Todas'),
-                                selected: _filtroSeleccionado == 'todas',
-                                onSelected: (selected) {
-                                  if (selected) {
-                                    setState(() {
-                                      _filtroSeleccionado = 'todas';
-                                      _aplicarFiltro();
-                                    });
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
-                          
-                          // Filtro por usuario
-                          if (_usuariosDisponibles.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            DropdownButtonFormField<String>(
-                              value: _usuarioSeleccionado ?? 'Todos',
-                              decoration: const InputDecoration(
-                                labelText: 'Usuario',
-                                border: OutlineInputBorder(),
-                                prefixIcon: Icon(Icons.person),
-                              ),
-                              items: _usuariosDisponibles.map((usuario) {
-                                return DropdownMenuItem(
-                                  value: usuario,
-                                  child: Text(usuario),
-                                );
-                              }).toList(),
-                              onChanged: (value) {
-                                setState(() {
-                                  _usuarioSeleccionado = value;
-                                  _aplicarFiltro();
-                                });
-                              },
-                            ),
-                          ],
-                          
-                          if (_filtroSeleccionado != 'todas') ...[
-                            const SizedBox(height: 16),
-                            OutlinedButton.icon(
-                              onPressed: _seleccionarFecha,
-                              icon: const Icon(Icons.calendar_today),
-                              label: Text(
-                                'Fecha: ${DateFormat('dd/MM/yyyy').format(_fechaSeleccionada)}',
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Resumen
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Card(
-                          elevation: 4,
-                          color: Colors.blue.shade50,
-                          child: Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Column(
-                              children: [
-                                Icon(Icons.attach_money,
-                                    size: 32, color: Colors.blue.shade700),
-                                const SizedBox(height: 8),
-                                const Text('Total'),
-                                const SizedBox(height: 4),
-                                Text(
-                                  formatoMoneda.format(total),
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.blue.shade700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Card(
-                          elevation: 4,
-                          color: Colors.green.shade50,
-                          child: Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Column(
-                              children: [
-                                Icon(Icons.receipt,
-                                    size: 32, color: Colors.green.shade700),
-                                const SizedBox(height: 8),
-                                const Text('Ventas'),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _ventasFiltradas.length.toString(),
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.green.shade700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Desglose por método de pago
-                  Card(
-                    elevation: 4,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Por Método de Pago',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const Divider(),
-                          Row(
-                            children: [
-                              Icon(Icons.money, color: Colors.green.shade700),
-                              const SizedBox(width: 8),
-                              const Text('Efectivo:'),
-                              const Spacer(),
-                              Text(
-                                formatoMoneda
-                                    .format(totalesPorMetodo['efectivo'] ?? 0.0),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Icon(Icons.credit_card,
-                                  color: Colors.blue.shade700),
-                              const SizedBox(width: 8),
-                              const Text('Datáfono:'),
-                              const Spacer(),
-                              Text(
-                                formatoMoneda
-                                    .format(totalesPorMetodo['tarjeta'] ?? 0.0),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Desglose por destino
-                  Card(
-                    elevation: 4,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Por Destino',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const Divider(),
-                          Row(
-                            children: [
-                              Icon(Icons.location_on,
-                                  color: Colors.purple.shade700),
-                              const SizedBox(width: 8),
-                              const Text('Aysén:'),
-                              const Spacer(),
-                              Text(
-                                '${ventasPorDestino['aysen']} envíos',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Icon(Icons.location_on,
-                                  color: Colors.purple.shade700),
-                              const SizedBox(width: 8),
-                              const Text('Coyhaique:'),
-                              const Spacer(),
-                              Text(
-                                '${ventasPorDestino['coyhaique']} envíos',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Lista de ventas
-                  Card(
-                    elevation: 4,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Detalle de Ventas',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.refresh),
-                                onPressed: _cargarVentas,
-                                tooltip: 'Actualizar',
-                              ),
-                            ],
-                          ),
-                          const Divider(),
-                          if (_ventasFiltradas.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.all(32.0),
-                              child: Center(
-                                child: Text(
-                                  'No hay ventas para el filtro seleccionado',
-                                  style: TextStyle(color: Colors.grey),
-                                ),
-                              ),
-                            )
-                          else
-                            ListView.separated(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: _ventasFiltradas.length,
-                              separatorBuilder: (context, index) =>
-                                  const Divider(),
-                              itemBuilder: (context, index) {
-                                final venta = _ventasFiltradas[index];
-                                return ListTile(
-                                  dense: true,
-                                  leading: CircleAvatar(
-                                    backgroundColor: Colors.purple.shade100,
-                                    child: Text(
-                                      '#',
-                                      style: TextStyle(
-                                        color: Colors.purple.shade700,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                  title: Text(
-                                    'Boleta #${venta.numeroBoleta}',
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                  subtitle: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                          'Destinatario: ${venta.destinatario}'),
-                                      Text(
-                                          'Destino: ${venta.destinoLegible}'),
-                                      Text(formatoFecha.format(venta.fecha)),
-                                    ],
-                                  ),
-                                  trailing: Text(
-                                    formatoMoneda.format(venta.monto),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      body: Column(
+        children: [
+          _buildFiltros(),
+          _buildContador(),
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _registros.isEmpty
+                    ? _buildVacio()
+                    : _buildLista(),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _cargar,
+        tooltip: 'Actualizar',
+        child: const Icon(Icons.refresh),
+      ),
     );
   }
+
+  Widget _buildFiltros() {
+    final hayFiltros =
+        _filtroAccion.isNotEmpty || _filtroUsuarioId.isNotEmpty ||
+            _desde != null || _hasta != null;
+    final fmt = DateFormat('dd/MM/yy');
+
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      elevation: 3,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.filter_list, size: 18),
+                const SizedBox(width: 6),
+                const Text('Filtros',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                const Spacer(),
+                if (hayFiltros)
+                  TextButton.icon(
+                    onPressed: _limpiarFiltros,
+                    icon: const Icon(Icons.clear, size: 16),
+                    label: const Text('Limpiar'),
+                    style: TextButton.styleFrom(
+                        foregroundColor: Colors.red,
+                        padding: EdgeInsets.zero),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                // Filtro por acción
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    // ignore: deprecated_member_use
+                    value: _filtroAccion,
+                    decoration: const InputDecoration(
+                      labelText: 'Tipo de acción',
+                      border: OutlineInputBorder(),
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    items: _opcionesAccion
+                        .map((o) => DropdownMenuItem(
+                              value: o['value'],
+                              child: Text(o['label']!),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      setState(() => _filtroAccion = v ?? '');
+                      _cargar();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                // Filtro por usuario
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    // ignore: deprecated_member_use
+                    value: _filtroUsuarioId.isEmpty ? '' : _filtroUsuarioId,
+                    decoration: const InputDecoration(
+                      labelText: 'Usuario',
+                      border: OutlineInputBorder(),
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('Todos')),
+                      ..._usuarios.map((u) => DropdownMenuItem(
+                            value: u['id'],
+                            child: Text(u['nombre'] ?? u['id']!),
+                          )),
+                    ],
+                    onChanged: (v) {
+                      setState(() => _filtroUsuarioId = v ?? '');
+                      _cargar();
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            // Filtros de fecha
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.calendar_today, size: 16),
+                    label: Text(_desde != null
+                        ? 'Desde: ${fmt.format(_desde!)}'
+                        : 'Fecha inicio'),
+                    onPressed: () => _seleccionarFecha(true),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.calendar_today, size: 16),
+                    label: Text(_hasta != null
+                        ? 'Hasta: ${fmt.format(_hasta!)}'
+                        : 'Fecha fin'),
+                    onPressed: () => _seleccionarFecha(false),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContador() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Row(
+        children: [
+          Text(
+            '${_registros.length} registro${_registros.length == 1 ? "" : "s"}',
+            style: const TextStyle(
+                fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVacio() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.history, size: 64, color: Colors.grey.shade300),
+          const SizedBox(height: 16),
+          Text(
+            'Sin registros',
+            style: TextStyle(fontSize: 16, color: Colors.grey.shade500),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLista() {
+    final fmtFecha = DateFormat('dd/MM/yyyy');
+    final fmtHora = DateFormat('HH:mm:ss');
+
+    // Agrupar por día
+    final Map<String, List<RegistroAuditoria>> porDia = {};
+    for (final r in _registros) {
+      final dia = fmtFecha.format(r.timestamp);
+      porDia.putIfAbsent(dia, () => []).add(r);
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 80),
+      itemCount: porDia.length,
+      itemBuilder: (context, i) {
+        final dia = porDia.keys.elementAt(i);
+        final registrosDia = porDia[dia]!;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                dia,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.blueGrey,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+            Card(
+              margin: EdgeInsets.zero,
+              elevation: 2,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+              child: Column(
+                children: registrosDia
+                    .asMap()
+                    .entries
+                    .map((entry) {
+                      final idx = entry.key;
+                      final r = entry.value;
+                      final info = _info(r.accion);
+                      return Column(
+                        children: [
+                          ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 4),
+                            leading: CircleAvatar(
+                              radius: 20,
+                              backgroundColor:
+                                  info.color.withValues(alpha: 0.12),
+                              child: Icon(info.icon,
+                                  color: info.color, size: 20),
+                            ),
+                            title: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: info.color.withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(
+                                        color:
+                                            info.color.withValues(alpha: 0.4)),
+                                  ),
+                                  child: Text(
+                                    info.label,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: info.color,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    r.usuarioNombre,
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 2),
+                                Text(
+                                  r.detalles,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  fmtHora.format(r.timestamp),
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey.shade500),
+                                ),
+                              ],
+                            ),
+                            isThreeLine: true,
+                          ),
+                          if (idx < registrosDia.length - 1)
+                            Divider(
+                                height: 1,
+                                indent: 54,
+                                color: Colors.grey.shade200),
+                        ],
+                      );
+                    })
+                    .toList(),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ── Clase auxiliar de metadatos de acción ─────────────────────────────────────
+
+class _AccionInfo {
+  final String label;
+  final IconData icon;
+  final Color color;
+  const _AccionInfo(
+      {required this.label, required this.icon, required this.color});
 }

@@ -1,6 +1,6 @@
 class Venta {
   final String id;
-  final String numeroBoleta; // Número secuencial formato 000001
+  final String numeroBoleta; // Número secuencial formato AYS-000001 o COY-000001
   final double monto;
   final String metodoPago; // 'efectivo' o 'tarjeta'
   final DateTime fecha;
@@ -9,6 +9,7 @@ class Venta {
   final String item; // Número formato 00
   final String cantidad; // Cantidad formato 00 (descriptivo)
   final String tipoProducto;
+  final List<Map<String, dynamic>>? tiposArticulos; // Lista de {tipo, precio} cuando cantidad > 1
   final String destinatario;
   final String remitente;
   final String usuarioId; // ID del usuario que realizó la venta
@@ -18,6 +19,7 @@ class Venta {
   final String? motivoAnulacion; // Motivo de la anulación
   final DateTime? fechaAnulacion; // Fecha de anulación
   final String? usuarioAnulacion; // Usuario que anuló la venta
+  final String tipoVenta; // 'venta', 'por_pagar', 'por_facturar'
 
   Venta({
     required this.id,
@@ -30,6 +32,7 @@ class Venta {
     required this.item,
     required this.cantidad,
     required this.tipoProducto,
+    this.tiposArticulos,
     required this.destinatario,
     required this.remitente,
     required this.usuarioId,
@@ -39,6 +42,7 @@ class Venta {
     this.motivoAnulacion,
     this.fechaAnulacion,
     this.usuarioAnulacion,
+    this.tipoVenta = 'venta',
   });
 
   // Convertir a JSON para almacenamiento
@@ -54,6 +58,7 @@ class Venta {
       'item': item,
       'cantidad': cantidad,
       'tipoProducto': tipoProducto,
+      'tiposArticulos': tiposArticulos,
       'destinatario': destinatario,
       'remitente': remitente,
       'usuarioId': usuarioId,
@@ -63,6 +68,7 @@ class Venta {
       'motivoAnulacion': motivoAnulacion,
       'fechaAnulacion': fechaAnulacion?.toIso8601String(),
       'usuarioAnulacion': usuarioAnulacion,
+      'tipoVenta': tipoVenta,
     };
   }
 
@@ -79,6 +85,12 @@ class Venta {
       item: json['item'] as String? ?? '00',
       cantidad: json['cantidad'] as String? ?? '00',
       tipoProducto: json['tipoProducto'] as String? ?? '',
+      tiposArticulos: json['tiposArticulos'] != null
+          ? List<Map<String, dynamic>>.from(
+              (json['tiposArticulos'] as List)
+                  .map((e) => Map<String, dynamic>.from(e as Map)),
+            )
+          : null,
       destinatario: json['destinatario'] as String? ?? '',
       remitente: json['remitente'] as String? ?? '',
       usuarioId: json['usuarioId'] as String? ?? 'admin',
@@ -90,6 +102,7 @@ class Venta {
           ? DateTime.parse(json['fechaAnulacion'] as String)
           : null,
       usuarioAnulacion: json['usuarioAnulacion'] as String?,
+      tipoVenta: json['tipoVenta'] as String? ?? 'venta',
     );
   }
 
@@ -102,6 +115,20 @@ class Venta {
   String get destinoLegible {
     return destino == 'aysen' ? 'Aysén' : 'Coyhaique';
   }
+
+  // Tipo de venta legible
+  String get tipoVentaLegible {
+    switch (tipoVenta) {
+      case 'por_pagar':
+        return 'Por Pagar';
+      case 'por_facturar':
+        return 'Por Facturar';
+      default:
+        return 'Venta';
+    }
+  }
+
+  bool get esTipoVentaNormal => tipoVenta == 'venta';
 
   // Ícono según método de pago
   String get icono {

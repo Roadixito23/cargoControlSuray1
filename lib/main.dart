@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'pages/splash_page.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'firebase_options.dart';
 import 'pages/login_page.dart';
 import 'pages/venta_page.dart';
 import 'pages/cierre_caja_page.dart';
@@ -13,8 +15,11 @@ import 'pages/reimprimir_page.dart';
 import 'pages/anular_venta_page.dart';
 import 'pages/historico_cierres_page.dart';
 import 'services/usuarios_service.dart';
+import 'services/auditoria_service.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const SurayCargoApp());
 }
 
@@ -37,7 +42,7 @@ class SurayCargoApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         useMaterial3: true,
       ),
-      home: const SplashPage(),
+      home: const AuthChecker(),
       routes: {
         '/login': (context) => const LoginPage(),
         '/home': (context) => const HomePage(),
@@ -96,7 +101,6 @@ class _HomePageState extends State<HomePage> {
   bool _esAdmin = false;
   bool _isLoadingAdmin = true;
   final UsuariosService _usuariosService = UsuariosService();
-  final GlobalKey<VentaPageState> _ventaPageKey = GlobalKey<VentaPageState>();
 
   @override
   void initState() {
@@ -140,8 +144,14 @@ class _HomePageState extends State<HomePage> {
     );
 
     if (confirmar == true && mounted) {
+      // Registrar antes de cerrar sesión (aún hay token Firebase válido)
+      await AuditoriaService.registrar(
+        accion: 'logout',
+        detalles: 'Cierre de sesión',
+      );
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('isLoggedIn', false);
+      await FirebaseAuth.instance.signOut();
       if (mounted) {
         Navigator.of(context).pushReplacementNamed('/login');
       }
@@ -156,7 +166,7 @@ class _HomePageState extends State<HomePage> {
 
     // Construir la lista de páginas dinámicamente
     final List<Widget> pages = [
-      VentaPage(key: _ventaPageKey),
+      const VentaPage(),
       const CierreCajaPage(),
       const BuscarEnvioPage(),
       const ReimprimirPage(),
@@ -183,22 +193,6 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         title: Text(titulos[_selectedIndex]),
-        actions: [
-          if (_selectedIndex == 0) // Solo mostrar en página de ventas
-            IconButton(
-              icon: const Text(
-                'D',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              tooltip: 'Rellenar datos de prueba',
-              onPressed: () {
-                _ventaPageKey.currentState?.rellenarDatosDebug();
-              },
-            ),
-        ],
       ),
       drawer: Drawer(
         child: ListView(

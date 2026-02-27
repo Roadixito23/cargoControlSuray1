@@ -33,145 +33,37 @@ class PdfService {
     return _logoCache != null ? pw.MemoryImage(_logoCache!) : null;
   }
 
-  /// Genera un PDF con formato de ticket térmico de 80mm
+  /// Genera un PDF con una página por cada paquete (cantidad).
+  /// Cada ticket muestra N/total pero NO los artículos individuales.
   Future<void> generarPdfVenta(Venta venta) async {
     final pdf = pw.Document();
 
-    // Obtener logo desde cache
     final logoImage = await _obtenerLogo();
-
-    // Formato de fecha
     final formatoFecha = DateFormat('dd/MM/yyyy HH:mm', 'es_CL');
     final fechaFormateada = formatoFecha.format(venta.fecha);
+    final montoFormateado =
+        '\$${NumberFormat('#,##0', 'es_CL').format(venta.monto)}';
+    final cantidadInt = int.tryParse(venta.cantidad) ?? 1;
 
-    // Formato de moneda
-    final formatoMoneda = NumberFormat.currency(
-      locale: 'es_CL',
-      symbol: '\$',
-      decimalDigits: 0,
-    );
-    final montoFormateado = formatoMoneda.format(venta.monto);
+    for (int i = 1; i <= cantidadInt; i++) {
+      final itemNumero = i;
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat(anchoPapel, alturaPapel),
+          margin: pw.EdgeInsets.zero,
+          build: (pw.Context context) {
+            return _buildPaginaTicket(
+              logoImage: logoImage,
+              venta: venta,
+              fechaFormateada: fechaFormateada,
+              montoFormateado: montoFormateado,
+              itemNumero: itemNumero,
+            );
+          },
+        ),
+      );
+    }
 
-    pdf.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat(anchoPapel, alturaPapel),
-        margin: pw.EdgeInsets.all(10),
-        build: (pw.Context context) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              // Encabezado: Logo a la izquierda y N° Transacción a la derecha
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: pw.CrossAxisAlignment.center,
-                children: [
-                  // Logo
-                  if (logoImage != null)
-                    pw.Image(logoImage, width: 90, height: 50, fit: pw.BoxFit.contain)
-                  else
-                    pw.SizedBox(width: 90),
-                  // N° Transacción con RUT y marco
-                  pw.Container(
-                    padding: pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    decoration: pw.BoxDecoration(
-                      color: PdfColors.white,
-                      border: pw.Border.all(
-                        color: PdfColors.black,
-                        width: 2,
-                      ),
-                      borderRadius: pw.BorderRadius.circular(4),
-                    ),
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.center,
-                      children: [
-                        pw.Text(
-                          'RUT: 76.334.380-4',
-                          style: pw.TextStyle(
-                            fontSize: 9,
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                        pw.SizedBox(height: 4),
-                        pw.Text(
-                          'N° Transacción',
-                          style: pw.TextStyle(
-                            fontSize: 8,
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                        pw.Text(
-                          venta.numeroBoleta,
-                          style: pw.TextStyle(
-                            fontSize: 14,
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-
-              pw.SizedBox(height: 15),
-
-              // Línea separadora
-              pw.Divider(thickness: 1),
-
-              pw.SizedBox(height: 10),
-
-              // Fecha
-              _buildCampo('Fecha:', fechaFormateada),
-              pw.SizedBox(height: 8),
-
-              // Item y Cantidad
-              _buildCampo('Item:', '${venta.item}/${venta.cantidad}'),
-              pw.SizedBox(height: 8),
-
-              // Destinatario
-              _buildCampo('Destinatario:', venta.destinatario),
-              pw.SizedBox(height: 8),
-
-              // Remitente
-              _buildCampo('Remitente:', venta.remitente),
-              pw.SizedBox(height: 8),
-
-              pw.Divider(thickness: 1),
-              pw.SizedBox(height: 6),
-
-              // Vendedor
-              _buildCampo('Vendedor:', venta.usuarioNombre),
-              pw.SizedBox(height: 6),
-
-              // Valor
-              pw.Text(
-                montoFormateado,
-                style: pw.TextStyle(
-                  fontSize: 16,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.SizedBox(height: 15),
-
-              // Destino centrado en negrita
-              pw.Center(
-                child: pw.Text(
-                  'Destino: ${venta.destinoLegible}',
-                  style: pw.TextStyle(
-                    fontSize: 11,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-              ),
-              pw.SizedBox(height: 15),
-
-              pw.Divider(thickness: 1),
-            ],
-          );
-        },
-      ),
-    );
-
-    // Imprimir o compartir el PDF
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdf.save(),
       name: 'ticket_venta_${venta.numeroBoleta}.pdf',
@@ -179,26 +71,188 @@ class PdfService {
     );
   }
 
-  /// Construye la marca de cinta con borde segmentado
-  pw.Widget _buildMarcaCinta() {
-    // Opacidad del 60% = 0.6 * 255 = 153 en hexadecimal = 0x99
-    return pw.Container(
-      margin: pw.EdgeInsets.symmetric(horizontal: 2),
-      padding: pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: pw.BoxDecoration(
-        border: pw.Border.all(
-          color: PdfColor.fromInt(0x99000000), // Negro con 60% opacidad
-          width: 2,
+  /// Construye el contenido de una página de ticket para el paquete [itemNumero]/[venta.cantidad]
+  pw.Widget _buildPaginaTicket({
+    required pw.ImageProvider? logoImage,
+    required Venta venta,
+    required String fechaFormateada,
+    required String montoFormateado,
+    required int itemNumero,
+  }) {
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        // ── Marca de cinta superior ─────────────────────────────
+        _buildMarcaCinta(),
+
+        // ── Contenido con márgenes ──────────────────────────────
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 10),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.SizedBox(height: 8),
+
+              // Encabezado: Logo + Destino (izq) | N° Transacción (der)
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  // Izquierda: logo reducido + destino apilados
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      if (logoImage != null)
+                        pw.Image(logoImage,
+                            width: 63, height: 35, fit: pw.BoxFit.contain)
+                      else
+                        pw.SizedBox(width: 63, height: 35),
+                      pw.SizedBox(height: 6),
+                      pw.Container(
+                        padding: pw.EdgeInsets.symmetric(
+                            horizontal: 5.75, vertical: 3.45),
+                        decoration: pw.BoxDecoration(
+                          color: PdfColors.white,
+                          border:
+                              pw.Border.all(color: PdfColors.black, width: 1.15),
+                          borderRadius: pw.BorderRadius.circular(4),
+                        ),
+                        child: pw.Text(
+                          'Destino: ${venta.destinoLegible}',
+                          style: pw.TextStyle(
+                              fontSize: 6.33,
+                              fontWeight: pw.FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                  // Derecha: N° Transacción con margen derecho
+                  pw.Container(
+                    margin: const pw.EdgeInsets.only(right: 6),
+                    padding:
+                        pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColors.white,
+                      border: pw.Border.all(color: PdfColors.black, width: 2),
+                      borderRadius: pw.BorderRadius.circular(4),
+                    ),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        pw.Text('RUT: 76.334.380-4',
+                            style: pw.TextStyle(
+                                fontSize: 9,
+                                fontWeight: pw.FontWeight.bold)),
+                        pw.SizedBox(height: 4),
+                        pw.Text('N° Transacción',
+                            style: pw.TextStyle(
+                                fontSize: 8,
+                                fontWeight: pw.FontWeight.bold)),
+                        pw.Text(venta.numeroBoleta,
+                            style: pw.TextStyle(
+                                fontSize: 14,
+                                fontWeight: pw.FontWeight.bold)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+
+              pw.SizedBox(height: 10),
+              pw.Divider(thickness: 1),
+              pw.SizedBox(height: 10),
+
+              _buildCampo('Fecha:', fechaFormateada),
+              pw.SizedBox(height: 8),
+              // Muestra N/total — NO lista los artículos individuales
+              _buildCampo('Item:', '$itemNumero/${venta.cantidad}'),
+              pw.SizedBox(height: 8),
+              _buildCampo('Destinatario:', venta.destinatario),
+              pw.SizedBox(height: 8),
+              _buildCampo('Remitente:', venta.remitente),
+              pw.SizedBox(height: 8),
+
+              pw.Divider(thickness: 1),
+              pw.SizedBox(height: 6),
+
+              _buildCampo('Vendedor:', venta.usuarioNombre),
+              pw.SizedBox(height: 8),
+              _buildCampo('Valor:', montoFormateado, bold: true),
+
+              pw.SizedBox(height: 8),
+            ],
+          ),
         ),
-        borderRadius: pw.BorderRadius.circular(4),
-      ),
-      child: pw.Center(
-        child: pw.Text(
-          '^COLOCAR CINTA AQUÍ^',
-          style: pw.TextStyle(
-            fontSize: 8,
-            color: PdfColor.fromInt(0x99000000), // Negro con 60% opacidad
-            fontWeight: pw.FontWeight.bold,
+
+        // ── Marca de cinta inferior ─────────────────────────────
+        _buildMarcaCinta(),
+      ],
+    );
+  }
+
+  /// Construye la marca de cinta con borde segmentado (línea de corte) al 50% de opacidad
+  pw.Widget _buildMarcaCinta() {
+    const color = PdfColor(0, 0, 0, 0.5); // negro al 50% de opacidad
+    const dash = 3.5;
+    const gap = 2.5;
+
+    return pw.SizedBox(
+      height: 20,
+      child: pw.CustomPaint(
+        painter: (canvas, size) {
+          canvas.setStrokeColor(color);
+          canvas.setLineWidth(0.9);
+
+          final w = size.x;
+          final h = size.y;
+
+          // Borde superior (y = h - 0.5 en coords PDF: origen abajo-izquierda)
+          double pos = 0;
+          while (pos < w) {
+            final end = pos + dash > w ? w : pos + dash;
+            canvas.moveTo(pos, h - 0.5);
+            canvas.lineTo(end, h - 0.5);
+            pos += dash + gap;
+          }
+
+          // Borde inferior (y = 0.5)
+          pos = 0;
+          while (pos < w) {
+            final end = pos + dash > w ? w : pos + dash;
+            canvas.moveTo(pos, 0.5);
+            canvas.lineTo(end, 0.5);
+            pos += dash + gap;
+          }
+
+          // Borde izquierdo (x = 0.5)
+          pos = 0;
+          while (pos < h) {
+            final end = pos + dash > h ? h : pos + dash;
+            canvas.moveTo(0.5, pos);
+            canvas.lineTo(0.5, end);
+            pos += dash + gap;
+          }
+
+          // Borde derecho (x = w - 0.5)
+          pos = 0;
+          while (pos < h) {
+            final end = pos + dash > h ? h : pos + dash;
+            canvas.moveTo(w - 0.5, pos);
+            canvas.lineTo(w - 0.5, end);
+            pos += dash + gap;
+          }
+
+          canvas.strokePath();
+        },
+        child: pw.Center(
+          child: pw.Text(
+            'COLOCAR CINTA AQUÍ',
+            style: pw.TextStyle(
+              fontSize: 7,
+              color: color,
+              fontWeight: pw.FontWeight.bold,
+              letterSpacing: 1.2,
+            ),
           ),
         ),
       ),
@@ -214,7 +268,8 @@ class PdfService {
           width: 100,
           child: pw.Text(
             etiqueta,
-            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+            style:
+                pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
           ),
         ),
         pw.Expanded(
@@ -230,125 +285,36 @@ class PdfService {
     );
   }
 
-  /// Genera un PDF sin imprimirlo (solo para guardar)
+  /// Genera bytes de PDF sin imprimirlo (para guardar/reimprimir).
+  /// También genera una página por paquete.
   Future<List<int>> generarPdfVentaBytes(Venta venta) async {
     final pdf = pw.Document();
 
     final formatoFecha = DateFormat('dd/MM/yyyy HH:mm', 'es_CL');
     final fechaFormateada = formatoFecha.format(venta.fecha);
-
-    final formatoMoneda = NumberFormat.currency(
-      locale: 'es_CL',
-      symbol: '\$',
-      decimalDigits: 0,
-    );
-    final montoFormateado = formatoMoneda.format(venta.monto);
-
-    // Obtener logo desde cache
+    final montoFormateado =
+        '\$${NumberFormat('#,##0', 'es_CL').format(venta.monto)}';
     final logoImage = await _obtenerLogo();
+    final cantidadInt = int.tryParse(venta.cantidad) ?? 1;
 
-    pdf.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat(anchoPapel, alturaPapel),
-        margin: pw.EdgeInsets.all(10),
-        build: (pw.Context context) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              // Encabezado: Logo a la izquierda y N° Transacción a la derecha
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: pw.CrossAxisAlignment.center,
-                children: [
-                  // Logo
-                  if (logoImage != null)
-                    pw.Image(logoImage, width: 90, height: 50, fit: pw.BoxFit.contain)
-                  else
-                    pw.SizedBox(width: 90),
-                  pw.Container(
-                    padding: pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    decoration: pw.BoxDecoration(
-                      color: PdfColors.white,
-                      border: pw.Border.all(
-                        color: PdfColors.black,
-                        width: 2,
-                      ),
-                      borderRadius: pw.BorderRadius.circular(4),
-                    ),
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.center,
-                      children: [
-                        pw.Text(
-                          'RUT: 76.334.380-4',
-                          style: pw.TextStyle(
-                            fontSize: 9,
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                        pw.SizedBox(height: 4),
-                        pw.Text(
-                          'N° Transacción',
-                          style: pw.TextStyle(
-                            fontSize: 8,
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                        pw.Text(
-                          venta.numeroBoleta,
-                          style: pw.TextStyle(
-                            fontSize: 14,
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              pw.SizedBox(height: 15),
-              pw.Divider(thickness: 1),
-              pw.SizedBox(height: 10),
-              _buildCampo('Fecha:', fechaFormateada),
-              pw.SizedBox(height: 8),
-              _buildCampo('Item:', '${venta.item}/${venta.cantidad}'),
-              pw.SizedBox(height: 8),
-              _buildCampo('Destinatario:', venta.destinatario),
-              pw.SizedBox(height: 8),
-              _buildCampo('Remitente:', venta.remitente),
-              pw.SizedBox(height: 8),
-
-              pw.Divider(thickness: 1),
-              pw.SizedBox(height: 6),
-
-              // Vendedor
-              _buildCampo('Vendedor:', venta.usuarioNombre),
-              pw.SizedBox(height: 6),
-
-              // Valor
-              pw.Text(
-                montoFormateado,
-                style: pw.TextStyle(
-                  fontSize: 16,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.SizedBox(height: 15),
-              pw.Center(
-                child: pw.Text(
-                  'Destino: ${venta.destinoLegible}',
-                  style: pw.TextStyle(
-                    fontSize: 11,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-              ),
-              pw.SizedBox(height: 15),
-              pw.Divider(thickness: 1),
-            ],
-          );
-        },
-      ),
-    );
+    for (int i = 1; i <= cantidadInt; i++) {
+      final itemNumero = i;
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat(anchoPapel, alturaPapel),
+          margin: pw.EdgeInsets.zero,
+          build: (pw.Context context) {
+            return _buildPaginaTicket(
+              logoImage: logoImage,
+              venta: venta,
+              fechaFormateada: fechaFormateada,
+              montoFormateado: montoFormateado,
+              itemNumero: itemNumero,
+            );
+          },
+        ),
+      );
+    }
 
     return pdf.save();
   }

@@ -58,8 +58,11 @@ class _CierreCajaPageState extends State<CierreCajaPage> {
             .obtenerVentasAnuladasHoyPorUsuario(usuarioActual?.id ?? '');
       }
 
-      // Filtrar solo ventas activas (no anuladas) para los cálculos
-      final ventasActivas = ventas.where((v) => !v.anulada).toList();
+      // Filtrar solo ventas activas (no anuladas y tipo 'venta') para los cálculos
+      // Por Pagar y Por Facturar no generan ingreso de caja
+      final ventasActivas = ventas
+          .where((v) => !v.anulada && v.tipoVenta == 'venta')
+          .toList();
 
       // Calcular totales por método para estas ventas activas
       double totalEfectivo = 0.0;

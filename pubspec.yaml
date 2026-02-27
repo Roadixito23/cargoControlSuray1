@@ -40,8 +40,10 @@ dependencies:
   # Almacenamiento local
   shared_preferences: ^2.2.2
 
-  # Firebase core
-  firebase_core: ^2.10.0
+  # Firebase
+  firebase_core: ^3.15.2
+  cloud_firestore: ^5.6.12
+  firebase_auth: ^5.5.4
   
   # Acceso a directorios del sistema
   path_provider: ^2.1.2
@@ -115,3 +117,6 @@ flutter:
   # Assets
   assets:
     - assets/logo/suraycargo.png
+    - assets/logo/logo.png
+    - assets/login_bg.png
+    - assets/login_image.png
